@@ -1,9 +1,11 @@
+import { AuthProvider } from './context/AuthContext';
+import { AppRoutes } from './routes/AppRoutes';
+
 function App() {
   return (
-    <main className="app-shell">
-      <h1>PG Finder</h1>
-      <p>Project foundation initialized. Modules will be built step by step.</p>
-    </main>
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
   );
 }
 
