@@ -5,18 +5,18 @@ import '../modules/auth/auth.css';
 const NAV_BY_ROLE = {
   tenant: [
     { label: 'Overview', to: '/tenant/dashboard' },
+    { label: 'My Profile', to: '/tenant/profile' },
     { label: 'My Bookings', to: '/tenant/dashboard', disabled: true },
     { label: 'Scheduled Visits', to: '/tenant/dashboard', disabled: true },
     { label: 'Wishlist', to: '/tenant/dashboard', disabled: true },
-    { label: 'Payments', to: '/tenant/dashboard', disabled: true },
     { label: 'Complaints', to: '/tenant/dashboard', disabled: true },
   ],
   owner: [
     { label: 'Overview', to: '/owner/dashboard' },
-    { label: 'My Properties', to: '/owner/dashboard', disabled: true },
-    { label: 'Room Availability', to: '/owner/dashboard', disabled: true },
+    { label: 'My Accommodations', to: '/owner/properties' },
+    { label: 'Add Accommodation', to: '/owner/properties/new' },
+    { label: 'Owner Profile', to: '/owner/profile' },
     { label: 'Booking Requests', to: '/owner/dashboard', disabled: true },
-    { label: 'Visits & Chat', to: '/owner/dashboard', disabled: true },
   ],
   admin: [
     { label: 'Overview', to: '/admin/dashboard' },
@@ -34,6 +34,13 @@ export function DashboardLayout({ title, subtitle, children }) {
 
   const navItems = NAV_BY_ROLE[user?.role] || [];
   const isAdmin = user?.role === 'admin';
+  const avatarUrl = user?.profileImage?.url || user?.avatar || '';
+  const initials = (user?.name || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
 
   const handleLogout = async () => {
     await logout();
@@ -56,7 +63,13 @@ export function DashboardLayout({ title, subtitle, children }) {
 
         <nav className="sidebar-nav" aria-label="Dashboard navigation">
           {navItems.map((item) => {
-            const isActive = !item.disabled && location.pathname === item.to;
+            const isActive =
+              !item.disabled &&
+              (location.pathname === item.to ||
+                (item.to === '/owner/properties' &&
+                  location.pathname.startsWith('/owner/properties/') &&
+                  location.pathname !== '/owner/properties/new'));
+
             return (
               <Link
                 key={item.label}
@@ -91,6 +104,9 @@ export function DashboardLayout({ title, subtitle, children }) {
           </div>
 
           <div className="topbar-user">
+            <div className="avatar-circle avatar-circle--sm">
+              {avatarUrl ? <img src={avatarUrl} alt={user?.name} /> : <span>{initials}</span>}
+            </div>
             <div className="user-meta">
               <strong>{user?.name}</strong>
               <span>{user?.email}</span>

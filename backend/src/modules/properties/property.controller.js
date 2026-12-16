@@ -1,4 +1,90 @@
-/**
- * Property controller placeholder.
- */
-module.exports = {};
+const propertyService = require('./property.service');
+
+const createProperty = async (req, res, next) => {
+  try {
+    const property = await propertyService.createOwnerProperty({
+      ownerId: req.user._id,
+      body: req.body,
+      files: req.files || [],
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'PG accommodation created successfully.',
+      data: { property },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getMyProperties = async (req, res, next) => {
+  try {
+    const result = await propertyService.listOwnerProperties(req.user._id);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getMyPropertyById = async (req, res, next) => {
+  try {
+    const property = await propertyService.getOwnerPropertyById({
+      propertyId: req.params.id,
+      ownerId: req.user._id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: { property },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateMyProperty = async (req, res, next) => {
+  try {
+    const property = await propertyService.updateOwnerProperty({
+      propertyId: req.params.id,
+      ownerId: req.user._id,
+      body: req.body,
+      files: req.files || [],
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'PG accommodation updated successfully.',
+      data: { property },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const deleteMyProperty = async (req, res, next) => {
+  try {
+    await propertyService.deleteOwnerProperty({
+      propertyId: req.params.id,
+      ownerId: req.user._id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'PG accommodation deleted successfully.',
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+module.exports = {
+  createProperty,
+  getMyProperties,
+  getMyPropertyById,
+  updateMyProperty,
+  deleteMyProperty,
+};

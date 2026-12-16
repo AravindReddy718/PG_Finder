@@ -1,19 +1,21 @@
+import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../../../layouts/DashboardLayout';
 import { RoleVerificationPanel } from '../../../components/RoleVerificationPanel';
 import { useAuth } from '../../../context/AuthContext';
 
 export function TenantDashboardPage() {
   const { user } = useAuth();
+  const hasProfileDetails = Boolean(user?.phone && user?.bio);
 
   return (
     <DashboardLayout
       title={`Welcome, ${user?.name || 'Tenant'}`}
-      subtitle="Manage your saved PGs, property visits, booking requests, and stay details."
+      subtitle="Manage your profile, saved PGs, property visits, and booking requests."
     >
       <div className="kpi-grid">
         <div className="kpi-card">
-          <span>Active Stay</span>
-          <strong>Not booked</strong>
+          <span>Profile Status</span>
+          <strong>{hasProfileDetails ? 'Complete' : 'Incomplete'}</strong>
         </div>
         <div className="kpi-card">
           <span>Booking Requests</span>
@@ -29,16 +31,22 @@ export function TenantDashboardPage() {
         </div>
       </div>
 
-      <RoleVerificationPanel role="tenant" />
-
       <div className="panel-card">
-        <h3>Tenant Workspace Ready</h3>
-        <p>
-          Authentication and role-based routing are active. Upcoming modules (Search, Wishlist,
-          Bookings, Visits, Payments, Chat, Reviews, and Complaints) will plug directly into this
-          dashboard.
-        </p>
+        <div className="panel-card-header">
+          <div>
+            <h3>Personal Profile &amp; Contact Info</h3>
+            <p>
+              Keep your phone number, bio, and profile picture updated before sending PG booking
+              or visit requests.
+            </p>
+          </div>
+          <Link to="/tenant/profile" className="btn btn-primary">
+            Manage Profile
+          </Link>
+        </div>
       </div>
+
+      <RoleVerificationPanel role="tenant" />
     </DashboardLayout>
   );
 }

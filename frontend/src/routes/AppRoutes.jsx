@@ -10,9 +10,15 @@ import { RegisterPage } from '../modules/auth/RegisterPage';
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage';
 import { TenantDashboardPage } from '../modules/tenant/dashboard/TenantDashboardPage';
+import { TenantProfilePage } from '../modules/tenant/profile/TenantProfilePage';
 import { OwnerDashboardPage } from '../modules/owner/dashboard/OwnerDashboardPage';
+import { OwnerProfilePage } from '../modules/owner/profile/OwnerProfilePage';
 import { PendingApprovalPage } from '../modules/owner/PendingApprovalPage';
 import { ApplicationRejectedPage } from '../modules/owner/ApplicationRejectedPage';
+import { MyPropertiesPage } from '../modules/owner/properties/MyPropertiesPage';
+import { AddPropertyPage } from '../modules/owner/properties/AddPropertyPage';
+import { EditPropertyPage } from '../modules/owner/properties/EditPropertyPage';
+import { PropertyDetailsPage } from '../modules/owner/properties/PropertyDetailsPage';
 import { AdminDashboardPage } from '../modules/admin/dashboard/AdminDashboardPage';
 import { OwnerApplicationsPage } from '../modules/admin/users/OwnerApplicationsPage';
 
@@ -87,10 +93,16 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleBasedRoute allowedRoles={['tenant']} />}>
           <Route path="/tenant/dashboard" element={<TenantDashboardPage />} />
+          <Route path="/tenant/profile" element={<TenantProfilePage />} />
         </Route>
 
         <Route element={<RoleBasedRoute allowedRoles={['owner']} />}>
           <Route path="/owner/dashboard" element={<OwnerDashboardPage />} />
+          <Route path="/owner/profile" element={<OwnerProfilePage />} />
+          <Route path="/owner/properties" element={<MyPropertiesPage />} />
+          <Route path="/owner/properties/new" element={<AddPropertyPage />} />
+          <Route path="/owner/properties/:id" element={<PropertyDetailsPage />} />
+          <Route path="/owner/properties/:id/edit" element={<EditPropertyPage />} />
         </Route>
 
         <Route

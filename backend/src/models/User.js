@@ -81,6 +81,28 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    profileImage: {
+      url: {
+        type: String,
+        default: '',
+      },
+      publicId: {
+        type: String,
+        default: '',
+      },
+    },
+    phone: {
+      type: String,
+      trim: true,
+      maxlength: [20, 'Phone number cannot exceed 20 characters.'],
+      default: '',
+    },
+    bio: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Bio cannot exceed 500 characters.'],
+      default: '',
+    },
     isVerified: {
       type: Boolean,
       default: false,
@@ -121,17 +143,24 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
 };
 
 userSchema.methods.toSafeObject = function () {
+  const imageUrl = this.profileImage?.url || this.avatar || '';
   return {
     id: this._id.toString(),
     name: this.name,
     email: this.email,
+    phone: this.phone || '',
+    bio: this.bio || '',
     role: this.role,
     accountStatus: this.accountStatus,
     ownerApprovalStatus: this.ownerApprovalStatus,
     ownerApprovedAt: this.ownerApprovedAt || null,
     ownerApprovedBy: this.ownerApprovedBy ? this.ownerApprovedBy.toString() : null,
     ownerRejectionReason: this.ownerRejectionReason || '',
-    avatar: this.avatar || '',
+    avatar: imageUrl,
+    profileImage: {
+      url: imageUrl,
+      publicId: this.profileImage?.publicId || '',
+    },
     isVerified: this.isVerified,
     hasGoogleLinked: Boolean(this.googleId),
     createdAt: this.createdAt,
