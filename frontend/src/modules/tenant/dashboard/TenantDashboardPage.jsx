@@ -34,13 +34,28 @@ export function TenantDashboardPage() {
       <div className="panel-card">
         <div className="panel-card-header">
           <div>
+            <h3>Find Your Next PG Accommodation</h3>
+            <p>
+              Search verified PG stays by city, area, locality, or nearby landmarks and view full
+              room, food, amenity, and rule details.
+            </p>
+          </div>
+          <Link to="/search" className="btn btn-primary">
+            Search PGs
+          </Link>
+        </div>
+      </div>
+
+      <div className="panel-card">
+        <div className="panel-card-header">
+          <div>
             <h3>Personal Profile &amp; Contact Info</h3>
             <p>
               Keep your phone number, bio, and profile picture updated before sending PG booking
               or visit requests.
             </p>
           </div>
-          <Link to="/tenant/profile" className="btn btn-primary">
+          <Link to="/tenant/profile" className="btn btn-outline">
             Manage Profile
           </Link>
         </div>

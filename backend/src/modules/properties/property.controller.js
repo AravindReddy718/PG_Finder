@@ -1,5 +1,29 @@
 const propertyService = require('./property.service');
 
+const searchProperties = async (req, res, next) => {
+  try {
+    const result = await propertyService.searchPublicProperties(req.query);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getPublicPropertyDetails = async (req, res, next) => {
+  try {
+    const property = await propertyService.getPublicPropertyById(req.params.id);
+    return res.status(200).json({
+      success: true,
+      data: { property },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const createProperty = async (req, res, next) => {
   try {
     const property = await propertyService.createOwnerProperty({
@@ -82,6 +106,8 @@ const deleteMyProperty = async (req, res, next) => {
 };
 
 module.exports = {
+  searchProperties,
+  getPublicPropertyDetails,
   createProperty,
   getMyProperties,
   getMyPropertyById,

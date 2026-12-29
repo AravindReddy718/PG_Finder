@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { extractApiError } from '../services/api';
+import { MapLocationPicker } from './MapLocationPicker';
 
 const ROOM_OPTIONS = [
   { value: 'single', label: 'Single Room' },
   { value: 'double', label: 'Double Sharing' },
   { value: 'triple', label: 'Triple Sharing' },
+  { value: 'shared', label: 'Shared Room' },
   { value: 'dormitory', label: 'Dormitory' },
 ];
 
@@ -12,13 +14,25 @@ const AMENITY_OPTIONS = [
   'Wi-Fi',
   'AC',
   'Laundry',
-  'Power Backup',
-  'CCTV',
   'Parking',
+  'Power Backup',
   'Housekeeping',
-  'Fridge',
+  'CCTV',
+  'Attached Bathroom',
+  'Common Kitchen',
   'Gym',
+  'Fridge',
   'Water Purifier',
+];
+
+const MEAL_OPTIONS = ['Breakfast', 'Lunch', 'Dinner'];
+
+const SUGGESTED_RULES = [
+  'Gate closes at 10:30 PM',
+  'Visitors allowed in common area until 8:00 PM',
+  'No smoking inside rooms',
+  'No alcohol on premises',
+  '1 month prior notice required before vacating',
 ];
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -35,6 +49,14 @@ export function PropertyForm({
 }) {
   const isEdit = Boolean(initialData);
 
+  const initialRoomPricingMap = (initialData?.roomPricing || []).reduce((acc, item) => {
+    acc[item.roomType] = {
+      rent: item.rent ?? '',
+      availableBeds: item.availableBeds ?? '',
+    };
+    return acc;
+  }, {});
+
   const [formData, setFormData] = useState({
     name: initialData?.name || '',
     description: initialData?.description || '',
@@ -42,22 +64,42 @@ export function PropertyForm({
     address: initialData?.address || '',
     city: initialData?.city || '',
     locality: initialData?.locality || '',
+    nearbyLandmarks: initialData?.nearbyLandmarks || [],
+    latitude:
+      initialData?.latitude !== undefined && initialData?.latitude !== null
+        ? String(initialData.latitude)
+        : '',
+    longitude:
+      initialData?.longitude !== undefined && initialData?.longitude !== null
+        ? String(initialData.longitude)
+        : '',
     monthlyRent: initialData?.monthlyRent ?? '',
     securityDeposit: initialData?.securityDeposit ?? '',
+    additionalCharges: initialData?.additionalCharges || '',
     roomTypes: initialData?.roomTypes || ['double'],
+    roomPricingMap: initialRoomPricingMap,
     amenities: initialData?.amenities || ['Wi-Fi'],
+    rules: initialData?.rules || [],
     genderPreference: initialData?.genderPreference || 'co-living',
     foodAvailability: initialData?.foodAvailability || 'included',
+    mealOptions: initialData?.foodDetails?.mealOptions || [],
+    dietType: initialData?.foodDetails?.dietType || 'not_specified',
     contactPhone: initialData?.contactDetails?.phone || defaultContact.phone || '',
     contactEmail: initialData?.contactDetails?.email || defaultContact.email || '',
     listingStatus: initialData?.listingStatus || 'active',
   });
 
+  const [landmarkInput, setLandmarkInput] = useState('');
+  const [customAmenityInput, setCustomAmenityInput] = useState('');
+  const [ruleInput, setRuleInput] = useState('');
+  const [editingRuleIndex, setEditingRuleIndex] = useState(-1);
+  const [editingRuleText, setEditingRuleText] = useState('');
+
   // Existing Cloudinary images when editing
   const [existingImages] = useState(initialData?.images || []);
   const [removedIds, setRemovedIds] = useState([]);
-  const [replacements, setReplacements] = useState({}); // { [publicId]: { file, previewUrl } }
-  const [newImages, setNewImages] = useState([]); // [{ file, previewUrl }]
+  const [replacements, setReplacements] = useState({});
+  const [newImages, setNewImages] = useState([]);
 
   const [fieldErrors, setFieldErrors] = useState({});
   const [apiError, setApiError] = useState('');
@@ -80,6 +122,84 @@ export function PropertyForm({
           : [...prev[field], value],
       };
     });
+  };
+
+  const handleAddLandmark = () => {
+    const trimmed = landmarkInput.trim();
+    if (!trimmed) return;
+    if (!formData.nearbyLandmarks.includes(trimmed)) {
+      setFormData((prev) => ({
+        ...prev,
+        nearbyLandmarks: [...prev.nearbyLandmarks, trimmed],
+      }));
+    }
+    setLandmarkInput('');
+  };
+
+  const handleRemoveLandmark = (landmark) => {
+    setFormData((prev) => ({
+      ...prev,
+      nearbyLandmarks: prev.nearbyLandmarks.filter((item) => item !== landmark),
+    }));
+  };
+
+  const handleAddCustomAmenity = () => {
+    const trimmed = customAmenityInput.trim();
+    if (!trimmed) return;
+    if (!formData.amenities.includes(trimmed)) {
+      setFormData((prev) => ({
+        ...prev,
+        amenities: [...prev.amenities, trimmed],
+      }));
+    }
+    setCustomAmenityInput('');
+  };
+
+  const handleAddRule = (ruleText = ruleInput) => {
+    const trimmed = ruleText.trim();
+    if (!trimmed) return;
+    if (!formData.rules.includes(trimmed)) {
+      setFormData((prev) => ({
+        ...prev,
+        rules: [...prev.rules, trimmed],
+      }));
+    }
+    if (ruleText === ruleInput) setRuleInput('');
+  };
+
+  const handleSaveRuleEdit = (index) => {
+    const trimmed = editingRuleText.trim();
+    if (!trimmed) return;
+    setFormData((prev) => ({
+      ...prev,
+      rules: prev.rules.map((item, i) => (i === index ? trimmed : item)),
+    }));
+    setEditingRuleIndex(-1);
+    setEditingRuleText('');
+  };
+
+  const handleRemoveRule = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      rules: prev.rules.filter((_, i) => i !== index),
+    }));
+    if (editingRuleIndex === index) {
+      setEditingRuleIndex(-1);
+      setEditingRuleText('');
+    }
+  };
+
+  const handleRoomPricingChange = (roomType, key, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      roomPricingMap: {
+        ...prev.roomPricingMap,
+        [roomType]: {
+          ...prev.roomPricingMap[roomType],
+          [key]: value,
+        },
+      },
+    }));
   };
 
   const keptExistingCount = existingImages.filter(
@@ -212,8 +332,38 @@ export function PropertyForm({
     if (formData.roomTypes.length === 0) {
       errors.roomTypes = 'Select at least one available room type.';
     }
+
+    for (const roomType of formData.roomTypes) {
+      const entry = formData.roomPricingMap[roomType];
+      if (entry && entry.rent !== '' && entry.rent !== undefined) {
+        if (!Number.isFinite(Number(entry.rent)) || Number(entry.rent) < 500) {
+          errors.roomPricing = `Rent for ${roomType} room must be at least ₹500.`;
+          break;
+        }
+      }
+      if (entry && entry.availableBeds !== '' && entry.availableBeds !== undefined) {
+        if (!Number.isFinite(Number(entry.availableBeds)) || Number(entry.availableBeds) < 0) {
+          errors.roomPricing = `Available beds for ${roomType} room cannot be negative.`;
+          break;
+        }
+      }
+    }
+
     if (!PHONE_REGEX.test(formData.contactPhone.trim())) {
       errors.contactPhone = 'Enter a valid contact phone number.';
+    }
+    const latStr = String(formData.latitude).trim();
+    const lngStr = String(formData.longitude).trim();
+    if ((latStr && !lngStr) || (!latStr && lngStr)) {
+      errors.coordinates = 'Both latitude and longitude must be provided together.';
+    } else if (latStr && lngStr) {
+      const latNum = Number(latStr);
+      const lngNum = Number(lngStr);
+      if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+        errors.coordinates = 'Latitude must be between -90 and 90.';
+      } else if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+        errors.coordinates = 'Longitude must be between -180 and 180.';
+      }
     }
     if (
       formData.contactEmail.trim() &&
@@ -232,6 +382,21 @@ export function PropertyForm({
 
     if (!validate()) return;
 
+    const roomPricing = formData.roomTypes
+      .map((roomType) => {
+        const entry = formData.roomPricingMap[roomType];
+        if (!entry || entry.rent === '' || entry.rent === undefined) return null;
+        return {
+          roomType,
+          rent: Number(entry.rent),
+          availableBeds:
+            entry.availableBeds === '' || entry.availableBeds === undefined
+              ? 0
+              : Number(entry.availableBeds),
+        };
+      })
+      .filter(Boolean);
+
     const payload = new FormData();
     payload.append('name', formData.name.trim());
     payload.append('description', formData.description.trim());
@@ -239,14 +404,28 @@ export function PropertyForm({
     payload.append('address', formData.address.trim());
     payload.append('city', formData.city.trim());
     payload.append('locality', formData.locality.trim());
+    payload.append('nearbyLandmarks', JSON.stringify(formData.nearbyLandmarks));
+    payload.append('latitude', String(formData.latitude).trim());
+    payload.append('longitude', String(formData.longitude).trim());
     payload.append('monthlyRent', String(Number(formData.monthlyRent)));
     payload.append('securityDeposit', String(Number(formData.securityDeposit)));
+    payload.append('additionalCharges', formData.additionalCharges.trim());
     payload.append('roomTypes', JSON.stringify(formData.roomTypes));
+    payload.append('roomPricing', JSON.stringify(roomPricing));
     payload.append('amenities', JSON.stringify(formData.amenities));
+    payload.append('rules', JSON.stringify(formData.rules));
     payload.append('genderPreference', formData.genderPreference);
     payload.append('foodAvailability', formData.foodAvailability);
+    payload.append(
+      'foodDetails',
+      JSON.stringify({
+        mealOptions: formData.foodAvailability === 'not_available' ? [] : formData.mealOptions,
+        dietType: formData.foodAvailability === 'not_available' ? 'not_specified' : formData.dietType,
+      })
+    );
     payload.append('contactPhone', formData.contactPhone.trim());
     payload.append('contactEmail', formData.contactEmail.trim());
+
     if (isEdit) {
       payload.append('listingStatus', formData.listingStatus);
       if (removedIds.length > 0) {
@@ -274,6 +453,8 @@ export function PropertyForm({
       setSubmitting(false);
     }
   };
+
+  const extraAmenities = formData.amenities.filter((item) => !AMENITY_OPTIONS.includes(item));
 
   return (
     <form className="property-form" onSubmit={handleSubmit} noValidate>
@@ -316,7 +497,7 @@ export function PropertyForm({
             id="pg-description"
             rows={4}
             className="form-input"
-            placeholder="Describe room furnishings, nearby metro/IT parks, house rules, and meal timings..."
+            placeholder="Describe room furnishings, nearby transit/IT parks, and living environment..."
             value={formData.description}
             onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
           />
@@ -325,14 +506,14 @@ export function PropertyForm({
       </div>
 
       <div className="panel-card">
-        <h3>Location &amp; Pricing</h3>
+        <h3>Location Details</h3>
         <div className="form-field" style={{ marginBottom: '1rem' }}>
-          <label htmlFor="pg-address">Street Address</label>
+          <label htmlFor="pg-address">Full Address</label>
           <input
             id="pg-address"
             type="text"
             className="form-input"
-            placeholder="14th Main Road, HAL 2nd Stage"
+            placeholder="Madhapur, Hyderabad, Telangana"
             value={formData.address}
             onChange={(e) => setFormData((prev) => ({ ...prev, address: e.target.value }))}
           />
@@ -346,7 +527,7 @@ export function PropertyForm({
               id="pg-city"
               type="text"
               className="form-input"
-              placeholder="Bengaluru"
+              placeholder="Hyderabad"
               value={formData.city}
               onChange={(e) => setFormData((prev) => ({ ...prev, city: e.target.value }))}
             />
@@ -354,20 +535,107 @@ export function PropertyForm({
           </div>
 
           <div className="form-field">
-            <label htmlFor="pg-locality">Locality / Area</label>
+            <label htmlFor="pg-locality">Area / Locality</label>
             <input
               id="pg-locality"
               type="text"
               className="form-input"
-              placeholder="Indiranagar"
+              placeholder="Madhapur"
               value={formData.locality}
               onChange={(e) => setFormData((prev) => ({ ...prev, locality: e.target.value }))}
             />
             {fieldErrors.locality && <p className="field-error">{fieldErrors.locality}</p>}
           </div>
+        </div>
 
+        <div className="form-field" style={{ marginTop: '1rem' }}>
+          <label htmlFor="pg-landmark-input">Nearby Landmarks</label>
+          <div className="inline-add-row">
+            <input
+              id="pg-landmark-input"
+              type="text"
+              className="form-input"
+              placeholder="e.g., HITEC City Metro Station, Inorbit Mall"
+              value={landmarkInput}
+              onChange={(e) => setLandmarkInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddLandmark();
+                }
+              }}
+            />
+            <button type="button" className="btn btn-outline" onClick={handleAddLandmark}>
+              Add Landmark
+            </button>
+          </div>
+          {formData.nearbyLandmarks.length > 0 && (
+            <div className="chip-selector" style={{ marginTop: '0.6rem' }}>
+              {formData.nearbyLandmarks.map((landmark) => (
+                <span key={landmark} className="removable-chip">
+                  <span>{landmark}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${landmark}`}
+                    onClick={() => handleRemoveLandmark(landmark)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="form-field" style={{ marginTop: '1.25rem' }}>
+          <label>Pin Property on Map (OpenStreetMap)</label>
+          <MapLocationPicker
+            latitude={formData.latitude}
+            longitude={formData.longitude}
+            defaultQuery={[formData.locality, formData.city].filter(Boolean).join(', ')}
+            onChange={(lat, lng) =>
+              setFormData((prev) => ({
+                ...prev,
+                latitude: lat === '' ? '' : String(lat),
+                longitude: lng === '' ? '' : String(lng),
+              }))
+            }
+          />
+          <div className="form-grid-2" style={{ marginTop: '0.65rem' }}>
+            <div className="form-field">
+              <label htmlFor="pg-latitude">Latitude (optional)</label>
+              <input
+                id="pg-latitude"
+                type="number"
+                step="any"
+                className="form-input"
+                placeholder="e.g., 17.448583"
+                value={formData.latitude}
+                onChange={(e) => setFormData((prev) => ({ ...prev, latitude: e.target.value }))}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="pg-longitude">Longitude (optional)</label>
+              <input
+                id="pg-longitude"
+                type="number"
+                step="any"
+                className="form-input"
+                placeholder="e.g., 78.390803"
+                value={formData.longitude}
+                onChange={(e) => setFormData((prev) => ({ ...prev, longitude: e.target.value }))}
+              />
+            </div>
+          </div>
+          {fieldErrors.coordinates && <p className="field-error">{fieldErrors.coordinates}</p>}
+        </div>
+      </div>
+
+      <div className="panel-card">
+        <h3>Pricing</h3>
+        <div className="form-grid-2">
           <div className="form-field">
-            <label htmlFor="pg-rent">Monthly Rent (₹)</label>
+            <label htmlFor="pg-rent">Starting Monthly Rent (₹)</label>
             <input
               id="pg-rent"
               type="number"
@@ -398,10 +666,24 @@ export function PropertyForm({
             )}
           </div>
         </div>
+
+        <div className="form-field" style={{ marginTop: '1rem' }}>
+          <label htmlFor="pg-additional-charges">Additional Charges (optional)</label>
+          <input
+            id="pg-additional-charges"
+            type="text"
+            className="form-input"
+            placeholder="e.g., Electricity as per sub-meter, ₹500 maintenance"
+            value={formData.additionalCharges}
+            onChange={(e) =>
+              setFormData((prev) => ({ ...prev, additionalCharges: e.target.value }))
+            }
+          />
+        </div>
       </div>
 
       <div className="panel-card">
-        <h3>Rooms, Preferences &amp; Amenities</h3>
+        <h3>Room Details</h3>
 
         <div className="form-grid-2" style={{ marginBottom: '1rem' }}>
           <div className="form-field">
@@ -420,22 +702,6 @@ export function PropertyForm({
             </select>
           </div>
 
-          <div className="form-field">
-            <label htmlFor="pg-food">Food Availability</label>
-            <select
-              id="pg-food"
-              className="form-input"
-              value={formData.foodAvailability}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, foodAvailability: e.target.value }))
-              }
-            >
-              <option value="included">Meals Included</option>
-              <option value="optional">Optional Meal Plan</option>
-              <option value="not_available">No Meals / Self-Cook</option>
-            </select>
-          </div>
-
           {isEdit && (
             <div className="form-field">
               <label htmlFor="pg-status">Listing Status</label>
@@ -447,8 +713,8 @@ export function PropertyForm({
                   setFormData((prev) => ({ ...prev, listingStatus: e.target.value }))
                 }
               >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
+                <option value="active">Active (Visible in search)</option>
+                <option value="inactive">Inactive (Hidden from search)</option>
               </select>
             </div>
           )}
@@ -474,24 +740,237 @@ export function PropertyForm({
           {fieldErrors.roomTypes && <p className="field-error">{fieldErrors.roomTypes}</p>}
         </div>
 
-        <div className="form-field">
-          <label>Amenities</label>
-          <div className="chip-selector">
-            {AMENITY_OPTIONS.map((amenity) => {
-              const selected = formData.amenities.includes(amenity);
-              return (
-                <button
-                  key={amenity}
-                  type="button"
-                  className={`select-chip ${selected ? 'select-chip--active' : ''}`}
-                  onClick={() => toggleArrayValue('amenities', amenity)}
-                >
-                  {amenity}
-                </button>
-              );
-            })}
+        {formData.roomTypes.length > 0 && (
+          <div className="room-pricing-block">
+            <label className="field-hint" style={{ display: 'block', marginBottom: '0.6rem' }}>
+              Optional: specify room-wise rent and available beds
+            </label>
+            <div className="room-pricing-rows">
+              {formData.roomTypes.map((roomType) => {
+                const entry = formData.roomPricingMap[roomType] || { rent: '', availableBeds: '' };
+                return (
+                  <div key={roomType} className="room-pricing-row">
+                    <strong style={{ textTransform: 'capitalize' }}>{roomType}</strong>
+                    <input
+                      type="number"
+                      min="500"
+                      className="form-input"
+                      placeholder="Rent (₹)"
+                      value={entry.rent}
+                      onChange={(e) =>
+                        handleRoomPricingChange(roomType, 'rent', e.target.value)
+                      }
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      className="form-input"
+                      placeholder="Available beds"
+                      value={entry.availableBeds}
+                      onChange={(e) =>
+                        handleRoomPricingChange(roomType, 'availableBeds', e.target.value)
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            {fieldErrors.roomPricing && <p className="field-error">{fieldErrors.roomPricing}</p>}
           </div>
+        )}
+      </div>
+
+      <div className="panel-card">
+        <h3>Food Availability</h3>
+        <div className="form-grid-2">
+          <div className="form-field">
+            <label htmlFor="pg-food">Food Plan</label>
+            <select
+              id="pg-food"
+              className="form-input"
+              value={formData.foodAvailability}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, foodAvailability: e.target.value }))
+              }
+            >
+              <option value="included">Meals Included</option>
+              <option value="optional">Optional Meal Plan</option>
+              <option value="not_available">No Meals / Self-Cook</option>
+            </select>
+          </div>
+
+          {formData.foodAvailability !== 'not_available' && (
+            <div className="form-field">
+              <label htmlFor="pg-diet">Dietary Options</label>
+              <select
+                id="pg-diet"
+                className="form-input"
+                value={formData.dietType}
+                onChange={(e) => setFormData((prev) => ({ ...prev, dietType: e.target.value }))}
+              >
+                <option value="not_specified">Not specified</option>
+                <option value="veg">Vegetarian Only</option>
+                <option value="non_veg">Non-Vegetarian</option>
+                <option value="both">Both Veg &amp; Non-Veg</option>
+              </select>
+            </div>
+          )}
         </div>
+
+        {formData.foodAvailability !== 'not_available' && (
+          <div className="form-field" style={{ marginTop: '1rem' }}>
+            <label>Meals Provided</label>
+            <div className="chip-selector">
+              {MEAL_OPTIONS.map((meal) => {
+                const selected = formData.mealOptions.includes(meal);
+                return (
+                  <button
+                    key={meal}
+                    type="button"
+                    className={`select-chip ${selected ? 'select-chip--active' : ''}`}
+                    onClick={() => toggleArrayValue('mealOptions', meal)}
+                  >
+                    {meal}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="panel-card">
+        <h3>Facilities &amp; Amenities</h3>
+        <div className="chip-selector">
+          {[...AMENITY_OPTIONS, ...extraAmenities].map((amenity) => {
+            const selected = formData.amenities.includes(amenity);
+            return (
+              <button
+                key={amenity}
+                type="button"
+                className={`select-chip ${selected ? 'select-chip--active' : ''}`}
+                onClick={() => toggleArrayValue('amenities', amenity)}
+              >
+                {amenity}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="inline-add-row" style={{ marginTop: '0.9rem' }}>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="Add another facility (e.g., Study Table, Lift, Biometric Entry)"
+            value={customAmenityInput}
+            onChange={(e) => setCustomAmenityInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddCustomAmenity();
+              }
+            }}
+          />
+          <button type="button" className="btn btn-outline" onClick={handleAddCustomAmenity}>
+            Add Facility
+          </button>
+        </div>
+      </div>
+
+      <div className="panel-card">
+        <h3>PG Rules &amp; House Policies</h3>
+        <p>Add any custom rules for timings, visitors, smoking, alcohol, or notice period (optional).</p>
+
+        <div className="inline-add-row" style={{ marginBottom: '0.75rem' }}>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="Enter a property rule (e.g., Gate closes at 10:30 PM)"
+            value={ruleInput}
+            onChange={(e) => setRuleInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddRule();
+              }
+            }}
+          />
+          <button type="button" className="btn btn-outline" onClick={() => handleAddRule()}>
+            Add Rule
+          </button>
+        </div>
+
+        <div className="chip-selector" style={{ marginBottom: '1rem' }}>
+          {SUGGESTED_RULES.filter((r) => !formData.rules.includes(r)).map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className="select-chip"
+              onClick={() => handleAddRule(suggestion)}
+            >
+              + {suggestion}
+            </button>
+          ))}
+        </div>
+
+        {formData.rules.length > 0 && (
+          <ul className="rules-editor-list">
+            {formData.rules.map((rule, index) => (
+              <li key={`${rule}-${index}`} className="rules-editor-item">
+                {editingRuleIndex === index ? (
+                  <div className="inline-add-row" style={{ width: '100%' }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={editingRuleText}
+                      onChange={(e) => setEditingRuleText(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="mini-btn mini-btn--active"
+                      onClick={() => handleSaveRuleEdit(index)}
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => {
+                        setEditingRuleIndex(-1);
+                        setEditingRuleText('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <span>{rule}</span>
+                    <div className="rules-item-actions">
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => {
+                          setEditingRuleIndex(index);
+                          setEditingRuleText(rule);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn mini-btn--danger"
+                        onClick={() => handleRemoveRule(index)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="panel-card">
@@ -559,10 +1038,7 @@ export function PropertyForm({
                     key={img.publicId}
                     className={`image-preview-card ${isRemoved ? 'image-preview-card--removed' : ''}`}
                   >
-                    <img
-                      src={replacement ? replacement.previewUrl : img.url}
-                      alt="Property"
-                    />
+                    <img src={replacement ? replacement.previewUrl : img.url} alt="Property" />
                     <div className="image-card-actions">
                       <label htmlFor={replaceInputId} className="mini-btn">
                         {replacement ? 'Change' : 'Replace'}

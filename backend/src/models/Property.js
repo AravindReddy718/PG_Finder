@@ -1,9 +1,10 @@
 const mongoose = require('mongoose');
 
 const PROPERTY_TYPES = ['pg', 'hostel', 'coliving'];
-const ROOM_TYPES = ['single', 'double', 'triple', 'dormitory'];
+const ROOM_TYPES = ['single', 'double', 'triple', 'shared', 'dormitory'];
 const GENDER_PREFERENCES = ['male', 'female', 'co-living'];
 const FOOD_AVAILABILITY = ['included', 'optional', 'not_available'];
+const DIET_TYPES = ['veg', 'non_veg', 'both', 'not_specified'];
 const LISTING_STATUSES = ['active', 'pending', 'inactive'];
 
 const propertyImageSchema = new mongoose.Schema(
@@ -15,6 +16,30 @@ const propertyImageSchema = new mongoose.Schema(
     publicId: {
       type: String,
       required: true,
+    },
+  },
+  { _id: false }
+);
+
+const roomPricingSchema = new mongoose.Schema(
+  {
+    roomType: {
+      type: String,
+      enum: {
+        values: ROOM_TYPES,
+        message: 'Room type must be single, double, triple, shared, or dormitory.',
+      },
+      required: true,
+    },
+    rent: {
+      type: Number,
+      min: [500, 'Room rent must be at least ₹500.'],
+      required: true,
+    },
+    availableBeds: {
+      type: Number,
+      min: [0, 'Available beds cannot be negative.'],
+      default: 0,
     },
   },
   { _id: false }
@@ -71,6 +96,22 @@ const propertySchema = new mongoose.Schema(
       minlength: [2, 'Locality must be at least 2 characters long.'],
       maxlength: [100, 'Locality cannot exceed 100 characters.'],
     },
+    nearbyLandmarks: {
+      type: [String],
+      default: [],
+    },
+    latitude: {
+      type: Number,
+      min: [-90, 'Latitude must be between -90 and 90.'],
+      max: [90, 'Latitude must be between -90 and 90.'],
+      default: null,
+    },
+    longitude: {
+      type: Number,
+      min: [-180, 'Longitude must be between -180 and 180.'],
+      max: [180, 'Longitude must be between -180 and 180.'],
+      default: null,
+    },
     monthlyRent: {
       type: Number,
       required: [true, 'Monthly rent is required.'],
@@ -81,18 +122,32 @@ const propertySchema = new mongoose.Schema(
       required: [true, 'Security deposit is required.'],
       min: [0, 'Security deposit cannot be negative.'],
     },
+    additionalCharges: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Additional charges cannot exceed 300 characters.'],
+      default: '',
+    },
     roomTypes: {
       type: [String],
       enum: {
         values: ROOM_TYPES,
-        message: 'Room types must be single, double, triple, or dormitory.',
+        message: 'Room types must be single, double, triple, shared, or dormitory.',
       },
       validate: {
         validator: (arr) => Array.isArray(arr) && arr.length > 0,
         message: 'Select at least one available room type.',
       },
     },
+    roomPricing: {
+      type: [roomPricingSchema],
+      default: [],
+    },
     amenities: {
+      type: [String],
+      default: [],
+    },
+    rules: {
       type: [String],
       default: [],
     },
@@ -111,6 +166,20 @@ const propertySchema = new mongoose.Schema(
         message: 'Food availability must be included, optional, or not_available.',
       },
       default: 'included',
+    },
+    foodDetails: {
+      mealOptions: {
+        type: [String],
+        default: [],
+      },
+      dietType: {
+        type: String,
+        enum: {
+          values: DIET_TYPES,
+          message: 'Diet type must be veg, non_veg, both, or not_specified.',
+        },
+        default: 'not_specified',
+      },
     },
     contactDetails: {
       phone: {
@@ -148,6 +217,20 @@ const propertySchema = new mongoose.Schema(
   }
 );
 
+// Indexes supporting location-based search, advanced filters, sorting, and active listing visibility
+propertySchema.index({ listingStatus: 1, city: 1, locality: 1, monthlyRent: 1 });
+propertySchema.index({ listingStatus: 1, genderPreference: 1, foodAvailability: 1, monthlyRent: 1 });
+propertySchema.index({ listingStatus: 1, latitude: 1, longitude: 1 });
+propertySchema.index({ listingStatus: 1, createdAt: -1 });
+propertySchema.index({ nearbyLandmarks: 1 });
+propertySchema.index({
+  name: 'text',
+  city: 'text',
+  locality: 'text',
+  address: 'text',
+  nearbyLandmarks: 'text',
+});
+
 propertySchema.set('toJSON', {
   transform: (doc, ret) => {
     ret.id = ret._id.toString();
@@ -164,5 +247,6 @@ module.exports = {
   ROOM_TYPES,
   GENDER_PREFERENCES,
   FOOD_AVAILABILITY,
+  DIET_TYPES,
   LISTING_STATUSES,
 };

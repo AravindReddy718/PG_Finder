@@ -6,7 +6,11 @@ const { uploadPropertyImages } = require('../../middleware/upload.middleware');
 
 const router = express.Router();
 
-// All property management endpoints require an authenticated, active, approved PG Owner.
+// Public discovery endpoints (registered before /:id and owner middleware)
+router.get('/search', propertyController.searchProperties);
+router.get('/public/:id', propertyController.getPublicPropertyDetails);
+
+// Owner-protected property management endpoints
 router.use(protect, authorizeRoles('owner'));
 
 router.get('/mine', propertyController.getMyProperties);

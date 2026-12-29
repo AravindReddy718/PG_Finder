@@ -5,6 +5,7 @@ import '../modules/auth/auth.css';
 const NAV_BY_ROLE = {
   tenant: [
     { label: 'Overview', to: '/tenant/dashboard' },
+    { label: 'Search PGs', to: '/search' },
     { label: 'My Profile', to: '/tenant/profile' },
     { label: 'My Bookings', to: '/tenant/dashboard', disabled: true },
     { label: 'Scheduled Visits', to: '/tenant/dashboard', disabled: true },

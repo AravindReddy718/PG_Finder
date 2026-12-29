@@ -5,6 +5,7 @@ const {
   ROOM_TYPES,
   GENDER_PREFERENCES,
   FOOD_AVAILABILITY,
+  DIET_TYPES,
   LISTING_STATUSES,
 } = require('../../models/Property');
 const AppError = require('../../utils/AppError');
@@ -17,32 +18,39 @@ const {
 
 const PHONE_REGEX = /^[+\d\s()-]{7,20}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ALLOWED_SORT_OPTIONS = ['rent_asc', 'rent_desc', 'newest'];
 
-const parseStringList = (value) => {
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const sanitizeSearchTerm = (value, maxLength = 100) => {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLength);
+};
+
+const parseStringList = (value, { maxItems = 30, maxItemLength = 200 } = {}) => {
   if (value === undefined || value === null || value === '') return [];
+  let items = [];
+
   if (Array.isArray(value)) {
-    return [
-      ...new Set(
-        value.map((item) => String(item).trim()).filter(Boolean)
-      ),
-    ];
-  }
-  if (typeof value === 'string') {
+    items = value.map((item) => String(item).trim()).filter(Boolean);
+  } else if (typeof value === 'string') {
     const trimmed = value.trim();
     if (!trimmed) return [];
     if (trimmed.startsWith('[')) {
       try {
         const parsed = JSON.parse(trimmed);
         if (Array.isArray(parsed)) {
-          return [...new Set(parsed.map((item) => String(item).trim()).filter(Boolean))];
+          items = parsed.map((item) => String(item).trim()).filter(Boolean);
         }
       } catch {
-        // Fall through to comma-separated parsing
+        items = trimmed.split(',').map((item) => item.trim()).filter(Boolean);
       }
+    } else {
+      items = trimmed.split(',').map((item) => item.trim()).filter(Boolean);
     }
-    return [...new Set(trimmed.split(',').map((item) => item.trim()).filter(Boolean))];
   }
-  return [];
+
+  return [...new Set(items.map((item) => item.slice(0, maxItemLength)))].slice(0, maxItems);
 };
 
 const parseContactDetails = (body) => {
@@ -74,6 +82,90 @@ const parseNumericField = (value, fieldLabel, { min = 0 } = {}) => {
     throw new AppError(`${fieldLabel} must be a valid number at least ${min}.`, 400);
   }
   return num;
+};
+
+const parseCoordinates = (body) => {
+  const rawLat = body.latitude;
+  const rawLng = body.longitude;
+
+  const isEmpty = (val) =>
+    val === undefined || val === null || String(val).trim() === '' || String(val).trim() === 'null';
+
+  const latEmpty = isEmpty(rawLat);
+  const lngEmpty = isEmpty(rawLng);
+
+  if (latEmpty && lngEmpty) {
+    return { latitude: null, longitude: null };
+  }
+
+  if (latEmpty !== lngEmpty) {
+    throw new AppError('Both latitude and longitude must be provided together.', 400);
+  }
+
+  const latitude = Number(rawLat);
+  const longitude = Number(rawLng);
+
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+    throw new AppError('Latitude must be a valid number between -90 and 90.', 400);
+  }
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new AppError('Longitude must be a valid number between -180 and 180.', 400);
+  }
+
+  return { latitude, longitude };
+};
+
+const parseRoomPricing = (rawValue) => {
+  if (rawValue === undefined || rawValue === null || rawValue === '') return [];
+  let list = rawValue;
+  if (typeof rawValue === 'string') {
+    try {
+      list = JSON.parse(rawValue);
+    } catch {
+      throw new AppError('Invalid roomPricing format.', 400);
+    }
+  }
+
+  if (!Array.isArray(list)) {
+    throw new AppError('roomPricing must be an array.', 400);
+  }
+
+  return list.map((entry) => {
+    const roomType = String(entry?.roomType || '').trim().toLowerCase();
+    if (!ROOM_TYPES.includes(roomType)) {
+      throw new AppError('Invalid roomType in roomPricing.', 400);
+    }
+    const rent = parseNumericField(entry?.rent, `Rent for ${roomType} room`, { min: 500 });
+    const bedsVal = entry?.availableBeds ?? 0;
+    const availableBeds = parseNumericField(bedsVal, `Available beds for ${roomType} room`, {
+      min: 0,
+    });
+    return { roomType, rent, availableBeds };
+  });
+};
+
+const parseFoodDetails = (body, existingFoodDetails = null) => {
+  let details = body.foodDetails;
+  if (typeof details === 'string') {
+    try {
+      details = JSON.parse(details);
+    } catch {
+      details = null;
+    }
+  }
+
+  const mealOptionsRaw = details?.mealOptions ?? body.mealOptions ?? existingFoodDetails?.mealOptions;
+  const dietTypeRaw =
+    details?.dietType ?? body.dietType ?? existingFoodDetails?.dietType ?? 'not_specified';
+
+  const mealOptions = parseStringList(mealOptionsRaw, { maxItems: 10, maxItemLength: 60 });
+  const dietType = String(dietTypeRaw || 'not_specified').trim().toLowerCase();
+
+  if (!DIET_TYPES.includes(dietType)) {
+    throw new AppError('Diet type must be veg, non_veg, both, or not_specified.', 400);
+  }
+
+  return { mealOptions, dietType };
 };
 
 const buildValidatedPropertyData = (body, { isPartial = false, existing = null } = {}) => {
@@ -127,6 +219,22 @@ const buildValidatedPropertyData = (body, { isPartial = false, existing = null }
     data.locality = locality;
   }
 
+  if (!isPartial || body.nearbyLandmarks !== undefined) {
+    data.nearbyLandmarks = parseStringList(body.nearbyLandmarks, {
+      maxItems: 20,
+      maxItemLength: 120,
+    });
+  }
+
+  if (body.latitude !== undefined || body.longitude !== undefined) {
+    const coords = parseCoordinates({
+      latitude: body.latitude !== undefined ? body.latitude : existing?.latitude,
+      longitude: body.longitude !== undefined ? body.longitude : existing?.longitude,
+    });
+    data.latitude = coords.latitude;
+    data.longitude = coords.longitude;
+  }
+
   if (!isPartial || body.monthlyRent !== undefined) {
     data.monthlyRent = parseNumericField(body.monthlyRent, 'Monthly rent', { min: 500 });
   }
@@ -135,19 +243,35 @@ const buildValidatedPropertyData = (body, { isPartial = false, existing = null }
     data.securityDeposit = parseNumericField(body.securityDeposit, 'Security deposit', { min: 0 });
   }
 
+  if (!isPartial || body.additionalCharges !== undefined) {
+    const charges = String(body.additionalCharges ?? '').trim();
+    if (charges.length > 300) {
+      throw new AppError('Additional charges cannot exceed 300 characters.', 400);
+    }
+    data.additionalCharges = charges;
+  }
+
   if (!isPartial || body.roomTypes !== undefined) {
     const roomTypes = parseStringList(body.roomTypes).map((r) => r.toLowerCase());
     if (roomTypes.length === 0 || roomTypes.some((r) => !ROOM_TYPES.includes(r))) {
       throw new AppError(
-        'Select at least one valid room type (single, double, triple, or dormitory).',
+        'Select at least one valid room type (single, double, triple, shared, or dormitory).',
         400
       );
     }
     data.roomTypes = roomTypes;
   }
 
+  if (!isPartial || body.roomPricing !== undefined) {
+    data.roomPricing = parseRoomPricing(body.roomPricing);
+  }
+
   if (!isPartial || body.amenities !== undefined) {
-    data.amenities = parseStringList(body.amenities);
+    data.amenities = parseStringList(body.amenities, { maxItems: 30, maxItemLength: 80 });
+  }
+
+  if (!isPartial || body.rules !== undefined) {
+    data.rules = parseStringList(body.rules, { maxItems: 30, maxItemLength: 200 });
   }
 
   if (!isPartial || body.genderPreference !== undefined) {
@@ -167,6 +291,15 @@ const buildValidatedPropertyData = (body, { isPartial = false, existing = null }
       );
     }
     data.foodAvailability = foodAvailability;
+  }
+
+  if (
+    !isPartial ||
+    body.foodDetails !== undefined ||
+    body.mealOptions !== undefined ||
+    body.dietType !== undefined
+  ) {
+    data.foodDetails = parseFoodDetails(body, existing?.foodDetails);
   }
 
   if (
@@ -192,6 +325,248 @@ const buildValidatedPropertyData = (body, { isPartial = false, existing = null }
   }
 
   return data;
+};
+
+const formatPublicProperty = (propertyDoc, { includeFullDetails = false } = {}) => {
+  const base = {
+    id: propertyDoc._id.toString(),
+    name: propertyDoc.name,
+    propertyType: propertyDoc.propertyType,
+    address: propertyDoc.address,
+    city: propertyDoc.city,
+    locality: propertyDoc.locality,
+    nearbyLandmarks: propertyDoc.nearbyLandmarks || [],
+    latitude:
+      typeof propertyDoc.latitude === 'number' && Number.isFinite(propertyDoc.latitude)
+        ? propertyDoc.latitude
+        : null,
+    longitude:
+      typeof propertyDoc.longitude === 'number' && Number.isFinite(propertyDoc.longitude)
+        ? propertyDoc.longitude
+        : null,
+    monthlyRent: propertyDoc.monthlyRent,
+    securityDeposit: propertyDoc.securityDeposit,
+    roomTypes: propertyDoc.roomTypes || [],
+    genderPreference: propertyDoc.genderPreference,
+    foodAvailability: propertyDoc.foodAvailability,
+    amenities: propertyDoc.amenities || [],
+    images: (propertyDoc.images || []).map((img) => ({
+      url: img.url,
+      publicId: img.publicId,
+    })),
+    listingStatus: propertyDoc.listingStatus,
+    isVerified: Boolean(propertyDoc.isVerified),
+    createdAt: propertyDoc.createdAt,
+  };
+
+  if (!includeFullDetails) {
+    return base;
+  }
+
+  return {
+    ...base,
+    description: propertyDoc.description,
+    additionalCharges: propertyDoc.additionalCharges || '',
+    roomPricing: propertyDoc.roomPricing || [],
+    foodDetails: {
+      mealOptions: propertyDoc.foodDetails?.mealOptions || [],
+      dietType: propertyDoc.foodDetails?.dietType || 'not_specified',
+    },
+    rules: propertyDoc.rules || [],
+    contactDetails: {
+      phone: propertyDoc.contactDetails?.phone || '',
+      email: propertyDoc.contactDetails?.email || '',
+    },
+    ownerName: propertyDoc.owner?.name || 'Property Owner',
+    updatedAt: propertyDoc.updatedAt,
+  };
+};
+
+const buildAmenityRegex = (amenity) => {
+  const normalized = amenity.trim();
+  if (/^wi-?fi$/i.test(normalized)) {
+    return /^wi-?fi$/i;
+  }
+  return new RegExp(`^${escapeRegex(normalized)}$`, 'i');
+};
+
+const searchPublicProperties = async (queryParams = {}) => {
+  const city = sanitizeSearchTerm(queryParams.city);
+  const locality = sanitizeSearchTerm(queryParams.locality);
+  const landmark = sanitizeSearchTerm(queryParams.landmark);
+  const generalQuery = sanitizeSearchTerm(queryParams.q);
+
+  const sortBy = sanitizeSearchTerm(queryParams.sortBy || 'newest', 30) || 'newest';
+  if (!ALLOWED_SORT_OPTIONS.includes(sortBy)) {
+    throw new AppError('Invalid sortBy option. Use rent_asc, rent_desc, or newest.', 400);
+  }
+
+  const rawPage = queryParams.page === undefined ? 1 : Number(queryParams.page);
+  const rawLimit = queryParams.limit === undefined ? 9 : Number(queryParams.limit);
+  if (!Number.isInteger(rawPage) || rawPage < 1) {
+    throw new AppError('Page must be a positive integer.', 400);
+  }
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 50) {
+    throw new AppError('Limit must be an integer between 1 and 50.', 400);
+  }
+
+  // Budget range validation
+  let minRent = null;
+  let maxRent = null;
+  if (queryParams.minRent !== undefined && String(queryParams.minRent).trim() !== '') {
+    minRent = Number(queryParams.minRent);
+    if (!Number.isFinite(minRent) || minRent < 0) {
+      throw new AppError('minRent must be a valid non-negative number.', 400);
+    }
+  }
+  if (queryParams.maxRent !== undefined && String(queryParams.maxRent).trim() !== '') {
+    maxRent = Number(queryParams.maxRent);
+    if (!Number.isFinite(maxRent) || maxRent < 0) {
+      throw new AppError('maxRent must be a valid non-negative number.', 400);
+    }
+  }
+  if (minRent !== null && maxRent !== null && minRent > maxRent) {
+    throw new AppError('Minimum rent cannot exceed maximum rent.', 400);
+  }
+
+  // Gender preference validation
+  const genderPreference = sanitizeSearchTerm(queryParams.genderPreference, 30).toLowerCase();
+  if (genderPreference && !GENDER_PREFERENCES.includes(genderPreference)) {
+    throw new AppError('Invalid genderPreference. Use male, female, or co-living.', 400);
+  }
+
+  // Room sharing type validation
+  const roomType = sanitizeSearchTerm(queryParams.roomType, 30).toLowerCase();
+  if (roomType && !ROOM_TYPES.includes(roomType)) {
+    throw new AppError(
+      'Invalid roomType. Use single, double, triple, shared, or dormitory.',
+      400
+    );
+  }
+
+  // Food availability validation
+  const rawFood = sanitizeSearchTerm(queryParams.foodAvailable, 20).toLowerCase();
+  if (rawFood && !['true', 'false'].includes(rawFood)) {
+    throw new AppError('foodAvailable must be true or false.', 400);
+  }
+
+  // Amenities (AND matching: every selected amenity must be present)
+  const amenities = parseStringList(queryParams.amenities, { maxItems: 20, maxItemLength: 80 });
+
+  const page = rawPage;
+  const limit = rawLimit;
+  const skip = (page - 1) * limit;
+
+  // Only active listings are publicly searchable; inactive and pending listings are excluded.
+  const conditions = [{ listingStatus: 'active' }];
+
+  if (city) {
+    conditions.push({ city: new RegExp(escapeRegex(city), 'i') });
+  }
+
+  if (locality) {
+    const localityRegex = new RegExp(escapeRegex(locality), 'i');
+    conditions.push({
+      $or: [{ locality: localityRegex }, { address: localityRegex }],
+    });
+  }
+
+  if (landmark) {
+    const landmarkRegex = new RegExp(escapeRegex(landmark), 'i');
+    conditions.push({
+      $or: [{ nearbyLandmarks: landmarkRegex }, { address: landmarkRegex }],
+    });
+  }
+
+  if (generalQuery) {
+    const qRegex = new RegExp(escapeRegex(generalQuery), 'i');
+    conditions.push({
+      $or: [
+        { city: qRegex },
+        { locality: qRegex },
+        { address: qRegex },
+        { nearbyLandmarks: qRegex },
+        { name: qRegex },
+      ],
+    });
+  }
+
+  if (minRent !== null || maxRent !== null) {
+    const rentCondition = {};
+    if (minRent !== null) rentCondition.$gte = minRent;
+    if (maxRent !== null) rentCondition.$lte = maxRent;
+    conditions.push({ monthlyRent: rentCondition });
+  }
+
+  if (genderPreference) {
+    conditions.push({ genderPreference });
+  }
+
+  if (roomType) {
+    conditions.push({
+      $or: [{ roomTypes: roomType }, { 'roomPricing.roomType': roomType }],
+    });
+  }
+
+  if (rawFood === 'true') {
+    conditions.push({ foodAvailability: { $in: ['included', 'optional'] } });
+  } else if (rawFood === 'false') {
+    conditions.push({ foodAvailability: 'not_available' });
+  }
+
+  if (amenities.length > 0) {
+    conditions.push({
+      amenities: { $all: amenities.map((item) => buildAmenityRegex(item)) },
+    });
+  }
+
+  const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
+
+  const sortMap = {
+    rent_asc: { monthlyRent: 1, createdAt: -1 },
+    rent_desc: { monthlyRent: -1, createdAt: -1 },
+    newest: { createdAt: -1 },
+  };
+
+  const [docs, total] = await Promise.all([
+    Property.find(filter)
+      .select(
+        'name propertyType address city locality nearbyLandmarks latitude longitude monthlyRent securityDeposit roomTypes genderPreference foodAvailability amenities images listingStatus isVerified createdAt'
+      )
+      .sort(sortMap[sortBy])
+      .skip(skip)
+      .limit(limit),
+    Property.countDocuments(filter),
+  ]);
+
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+  return {
+    properties: docs.map((doc) => formatPublicProperty(doc, { includeFullDetails: false })),
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages,
+    },
+  };
+};
+
+const getPublicPropertyById = async (propertyId) => {
+  if (!mongoose.Types.ObjectId.isValid(propertyId)) {
+    throw new AppError('Invalid property ID.', 400);
+  }
+
+  const property = await Property.findOne({
+    _id: propertyId,
+    listingStatus: 'active',
+  }).populate('owner', 'name');
+
+  if (!property) {
+    throw new AppError('PG accommodation not found or unavailable.', 404);
+  }
+
+  return formatPublicProperty(property, { includeFullDetails: true });
 };
 
 const findOwnedPropertyOrFail = async (propertyId, ownerId) => {
@@ -350,6 +725,8 @@ const deleteOwnerProperty = async ({ propertyId, ownerId }) => {
 };
 
 module.exports = {
+  searchPublicProperties,
+  getPublicPropertyById,
   createOwnerProperty,
   listOwnerProperties,
   getOwnerPropertyById,
