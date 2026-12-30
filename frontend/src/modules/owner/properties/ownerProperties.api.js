@@ -21,6 +21,10 @@ export const ownerPropertiesApi = {
     });
     return data;
   },
+  updatePropertyAvailability: async (id, roomPricing) => {
+    const { data } = await api.patch(`/properties/${id}/availability`, { roomPricing });
+    return data;
+  },
   deleteProperty: async (id) => {
     const { data } = await api.delete(`/properties/${id}`);
     return data;

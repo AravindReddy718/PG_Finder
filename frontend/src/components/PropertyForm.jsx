@@ -52,7 +52,12 @@ export function PropertyForm({
   const initialRoomPricingMap = (initialData?.roomPricing || []).reduce((acc, item) => {
     acc[item.roomType] = {
       rent: item.rent ?? '',
-      availableBeds: item.availableBeds ?? '',
+      totalBeds:
+        item.totalBeds !== undefined && item.totalBeds !== null ? String(item.totalBeds) : '',
+      occupiedBeds:
+        item.occupiedBeds !== undefined && item.occupiedBeds !== null
+          ? String(item.occupiedBeds)
+          : '',
     };
     return acc;
   }, {});
@@ -341,9 +346,25 @@ export function PropertyForm({
           break;
         }
       }
-      if (entry && entry.availableBeds !== '' && entry.availableBeds !== undefined) {
-        if (!Number.isFinite(Number(entry.availableBeds)) || Number(entry.availableBeds) < 0) {
-          errors.roomPricing = `Available beds for ${roomType} room cannot be negative.`;
+      const hasTotal = entry && String(entry.totalBeds ?? '').trim() !== '';
+      const hasOccupied = entry && String(entry.occupiedBeds ?? '').trim() !== '';
+      if (hasTotal !== hasOccupied) {
+        errors.roomPricing = `Enter both total beds and occupied beds for ${roomType} room.`;
+        break;
+      }
+      if (hasTotal && hasOccupied) {
+        const totalNum = Number(entry.totalBeds);
+        const occNum = Number(entry.occupiedBeds);
+        if (!Number.isInteger(totalNum) || totalNum < 0) {
+          errors.roomPricing = `Total beds for ${roomType} room must be a non-negative integer.`;
+          break;
+        }
+        if (!Number.isInteger(occNum) || occNum < 0) {
+          errors.roomPricing = `Occupied beds for ${roomType} room must be a non-negative integer.`;
+          break;
+        }
+        if (occNum > totalNum) {
+          errors.roomPricing = `Occupied beds cannot exceed total beds for ${roomType} room.`;
           break;
         }
       }
@@ -385,15 +406,19 @@ export function PropertyForm({
     const roomPricing = formData.roomTypes
       .map((roomType) => {
         const entry = formData.roomPricingMap[roomType];
-        if (!entry || entry.rent === '' || entry.rent === undefined) return null;
-        return {
-          roomType,
-          rent: Number(entry.rent),
-          availableBeds:
-            entry.availableBeds === '' || entry.availableBeds === undefined
-              ? 0
-              : Number(entry.availableBeds),
-        };
+        if (!entry) return null;
+        const hasRent = entry.rent !== '' && entry.rent !== undefined;
+        const hasTotal = String(entry.totalBeds ?? '').trim() !== '';
+        const hasOccupied = String(entry.occupiedBeds ?? '').trim() !== '';
+        if (!hasRent && !hasTotal && !hasOccupied) return null;
+
+        const item = { roomType };
+        if (hasRent) item.rent = Number(entry.rent);
+        if (hasTotal && hasOccupied) {
+          item.totalBeds = Number(entry.totalBeds);
+          item.occupiedBeds = Number(entry.occupiedBeds);
+        }
+        return item;
       })
       .filter(Boolean);
 
@@ -743,13 +768,32 @@ export function PropertyForm({
         {formData.roomTypes.length > 0 && (
           <div className="room-pricing-block">
             <label className="field-hint" style={{ display: 'block', marginBottom: '0.6rem' }}>
-              Optional: specify room-wise rent and available beds
+              Optional: specify room-wise rent, total bed capacity, and occupied beds
             </label>
             <div className="room-pricing-rows">
               {formData.roomTypes.map((roomType) => {
-                const entry = formData.roomPricingMap[roomType] || { rent: '', availableBeds: '' };
+                const entry = formData.roomPricingMap[roomType] || {
+                  rent: '',
+                  totalBeds: '',
+                  occupiedBeds: '',
+                };
+                const hasBoth =
+                  String(entry.totalBeds ?? '').trim() !== '' &&
+                  String(entry.occupiedBeds ?? '').trim() !== '';
+                const tNum = Number(entry.totalBeds);
+                const oNum = Number(entry.occupiedBeds);
+                const availPreview =
+                  hasBoth &&
+                  Number.isInteger(tNum) &&
+                  Number.isInteger(oNum) &&
+                  tNum >= 0 &&
+                  oNum >= 0 &&
+                  oNum <= tNum
+                    ? `${tNum - oNum} avail`
+                    : 'Avail: —';
+
                 return (
-                  <div key={roomType} className="room-pricing-row">
+                  <div key={roomType} className="room-pricing-row room-pricing-row--4col">
                     <strong style={{ textTransform: 'capitalize' }}>{roomType}</strong>
                     <input
                       type="number"
@@ -764,13 +808,28 @@ export function PropertyForm({
                     <input
                       type="number"
                       min="0"
+                      step="1"
                       className="form-input"
-                      placeholder="Available beds"
-                      value={entry.availableBeds}
+                      placeholder="Total beds"
+                      value={entry.totalBeds}
                       onChange={(e) =>
-                        handleRoomPricingChange(roomType, 'availableBeds', e.target.value)
+                        handleRoomPricingChange(roomType, 'totalBeds', e.target.value)
                       }
                     />
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      className="form-input"
+                      placeholder="Occupied beds"
+                      value={entry.occupiedBeds}
+                      onChange={(e) =>
+                        handleRoomPricingChange(roomType, 'occupiedBeds', e.target.value)
+                      }
+                    />
+                    <span className="field-hint" style={{ margin: 0, whiteSpace: 'nowrap' }}>
+                      {availPreview}
+                    </span>
                   </div>
                 );
               })}

@@ -12,6 +12,7 @@ export const searchApi = {
     roomType = '',
     foodAvailable = '',
     amenities = [],
+    minAvailableBeds = '',
     sortBy = 'newest',
     page = 1,
     limit = 9,
@@ -26,6 +27,9 @@ export const searchApi = {
     if (genderPreference) params.genderPreference = genderPreference;
     if (roomType) params.roomType = roomType;
     if (foodAvailable) params.foodAvailable = foodAvailable;
+    if (String(minAvailableBeds).trim()) {
+      params.minAvailableBeds = String(minAvailableBeds).trim();
+    }
     if (Array.isArray(amenities) && amenities.length > 0) {
       params.amenities = amenities.join(',');
     }
@@ -36,6 +40,13 @@ export const searchApi = {
 
   getPublicPropertyDetails: async (id) => {
     const { data } = await api.get(`/properties/public/${id}`);
+    return data;
+  },
+
+  getComparisonProperties: async (ids = []) => {
+    const { data } = await api.get('/properties/compare', {
+      params: { ids: ids.join(',') },
+    });
     return data;
   },
 };

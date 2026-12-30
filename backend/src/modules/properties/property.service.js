@@ -115,6 +115,101 @@ const parseCoordinates = (body) => {
   return { latitude, longitude };
 };
 
+const getRoomAvailabilityStatus = (entry) => {
+  const totalBeds = entry?.totalBeds;
+  const occupiedBeds = entry?.occupiedBeds;
+  const hasReliableCounts =
+    Number.isInteger(totalBeds) &&
+    totalBeds >= 0 &&
+    Number.isInteger(occupiedBeds) &&
+    occupiedBeds >= 0 &&
+    occupiedBeds <= totalBeds;
+
+  if (!hasReliableCounts) {
+    return {
+      hasAvailabilityData: false,
+      totalBeds: null,
+      occupiedBeds: null,
+      availableBeds: null,
+      availabilityStatus: 'not_provided',
+    };
+  }
+
+  const availableBeds = totalBeds - occupiedBeds;
+  let availabilityStatus = 'available';
+  if (availableBeds === 0) {
+    availabilityStatus = 'fully_occupied';
+  } else if (availableBeds <= 2) {
+    availabilityStatus = 'limited';
+  }
+
+  return {
+    hasAvailabilityData: true,
+    totalBeds,
+    occupiedBeds,
+    availableBeds,
+    availabilityStatus,
+  };
+};
+
+const formatRoomPricingEntry = (entry) => ({
+  roomType: entry.roomType,
+  rent: typeof entry.rent === 'number' && Number.isFinite(entry.rent) ? entry.rent : null,
+  ...getRoomAvailabilityStatus(entry),
+});
+
+const buildAvailabilitySummary = (propertyDoc) => {
+  const configuredSet = new Set(propertyDoc.roomTypes || []);
+  const formatted = (propertyDoc.roomPricing || [])
+    .filter((entry) => configuredSet.size === 0 || configuredSet.has(entry.roomType))
+    .map(formatRoomPricingEntry);
+
+  const reliable = formatted.filter((entry) => entry.hasAvailabilityData);
+  if (reliable.length === 0) {
+    return {
+      hasAvailabilityData: false,
+      totalBeds: null,
+      occupiedBeds: null,
+      availableBeds: null,
+      availabilityStatus: 'not_provided',
+    };
+  }
+
+  const totalBeds = reliable.reduce((sum, item) => sum + item.totalBeds, 0);
+  const occupiedBeds = reliable.reduce((sum, item) => sum + item.occupiedBeds, 0);
+  const availableBeds = totalBeds - occupiedBeds;
+
+  let availabilityStatus = 'available';
+  if (availableBeds === 0) {
+    availabilityStatus = 'fully_occupied';
+  } else if (availableBeds <= 2) {
+    availabilityStatus = 'limited';
+  }
+
+  return {
+    hasAvailabilityData: true,
+    totalBeds,
+    occupiedBeds,
+    availableBeds,
+    availabilityStatus,
+  };
+};
+
+const parseNonNegativeInteger = (value, fieldLabel) => {
+  const num = Number(value);
+  if (
+    value === undefined ||
+    value === null ||
+    value === '' ||
+    typeof value === 'boolean' ||
+    !Number.isInteger(num) ||
+    num < 0
+  ) {
+    throw new AppError(`${fieldLabel} must be a non-negative integer.`, 400);
+  }
+  return num;
+};
+
 const parseRoomPricing = (rawValue) => {
   if (rawValue === undefined || rawValue === null || rawValue === '') return [];
   let list = rawValue;
@@ -130,17 +225,57 @@ const parseRoomPricing = (rawValue) => {
     throw new AppError('roomPricing must be an array.', 400);
   }
 
+  const seenRoomTypes = new Set();
+
   return list.map((entry) => {
     const roomType = String(entry?.roomType || '').trim().toLowerCase();
     if (!ROOM_TYPES.includes(roomType)) {
       throw new AppError('Invalid roomType in roomPricing.', 400);
     }
-    const rent = parseNumericField(entry?.rent, `Rent for ${roomType} room`, { min: 500 });
-    const bedsVal = entry?.availableBeds ?? 0;
-    const availableBeds = parseNumericField(bedsVal, `Available beds for ${roomType} room`, {
-      min: 0,
-    });
-    return { roomType, rent, availableBeds };
+    if (seenRoomTypes.has(roomType)) {
+      throw new AppError(`Duplicate roomType "${roomType}" in roomPricing.`, 400);
+    }
+    seenRoomTypes.add(roomType);
+
+    let rent = null;
+    if (entry?.rent !== undefined && entry?.rent !== null && entry?.rent !== '') {
+      rent = parseNumericField(entry.rent, `Rent for ${roomType} room`, { min: 500 });
+    }
+
+    const hasTotal =
+      entry?.totalBeds !== undefined && entry?.totalBeds !== null && entry?.totalBeds !== '';
+    const hasOccupied =
+      entry?.occupiedBeds !== undefined &&
+      entry?.occupiedBeds !== null &&
+      entry?.occupiedBeds !== '';
+
+    if (hasTotal !== hasOccupied) {
+      throw new AppError(
+        `Both totalBeds and occupiedBeds must be provided together for ${roomType} room.`,
+        400
+      );
+    }
+
+    let totalBeds = null;
+    let occupiedBeds = null;
+    let availableBeds = null;
+
+    if (hasTotal && hasOccupied) {
+      totalBeds = parseNonNegativeInteger(entry.totalBeds, `Total beds for ${roomType} room`);
+      occupiedBeds = parseNonNegativeInteger(
+        entry.occupiedBeds,
+        `Occupied beds for ${roomType} room`
+      );
+      if (occupiedBeds > totalBeds) {
+        throw new AppError(
+          `Occupied beds cannot exceed total beds for ${roomType} room.`,
+          400
+        );
+      }
+      availableBeds = totalBeds - occupiedBeds;
+    }
+
+    return { roomType, rent, totalBeds, occupiedBeds, availableBeds };
   });
 };
 
@@ -347,6 +482,7 @@ const formatPublicProperty = (propertyDoc, { includeFullDetails = false } = {}) 
     monthlyRent: propertyDoc.monthlyRent,
     securityDeposit: propertyDoc.securityDeposit,
     roomTypes: propertyDoc.roomTypes || [],
+    availabilitySummary: buildAvailabilitySummary(propertyDoc),
     genderPreference: propertyDoc.genderPreference,
     foodAvailability: propertyDoc.foodAvailability,
     amenities: propertyDoc.amenities || [],
@@ -367,7 +503,7 @@ const formatPublicProperty = (propertyDoc, { includeFullDetails = false } = {}) 
     ...base,
     description: propertyDoc.description,
     additionalCharges: propertyDoc.additionalCharges || '',
-    roomPricing: propertyDoc.roomPricing || [],
+    roomPricing: (propertyDoc.roomPricing || []).map(formatRoomPricingEntry),
     foodDetails: {
       mealOptions: propertyDoc.foodDetails?.mealOptions || [],
       dietType: propertyDoc.foodDetails?.dietType || 'not_specified',
@@ -453,6 +589,18 @@ const searchPublicProperties = async (queryParams = {}) => {
   // Amenities (AND matching: every selected amenity must be present)
   const amenities = parseStringList(queryParams.amenities, { maxItems: 20, maxItemLength: 80 });
 
+  // Minimum available beds filter
+  let minAvailableBeds = null;
+  if (
+    queryParams.minAvailableBeds !== undefined &&
+    String(queryParams.minAvailableBeds).trim() !== ''
+  ) {
+    minAvailableBeds = parseNonNegativeInteger(
+      queryParams.minAvailableBeds,
+      'minAvailableBeds'
+    );
+  }
+
   const page = rawPage;
   const limit = rawLimit;
   const skip = (page - 1) * limit;
@@ -520,6 +668,50 @@ const searchPublicProperties = async (queryParams = {}) => {
     });
   }
 
+  if (minAvailableBeds !== null && minAvailableBeds >= 1) {
+    if (roomType) {
+      conditions.push({
+        roomPricing: {
+          $elemMatch: {
+            roomType,
+            totalBeds: { $ne: null },
+            occupiedBeds: { $ne: null },
+            availableBeds: { $gte: minAvailableBeds },
+          },
+        },
+      });
+    } else {
+      conditions.push({
+        $expr: {
+          $gte: [
+            {
+              $sum: {
+                $map: {
+                  input: {
+                    $filter: {
+                      input: { $ifNull: ['$roomPricing', []] },
+                      as: 'rp',
+                      cond: {
+                        $and: [
+                          { $ne: ['$$rp.totalBeds', null] },
+                          { $ne: ['$$rp.occupiedBeds', null] },
+                          { $gte: ['$$rp.availableBeds', 0] },
+                        ],
+                      },
+                    },
+                  },
+                  as: 'validRp',
+                  in: '$$validRp.availableBeds',
+                },
+              },
+            },
+            minAvailableBeds,
+          ],
+        },
+      });
+    }
+  }
+
   const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
 
   const sortMap = {
@@ -531,7 +723,7 @@ const searchPublicProperties = async (queryParams = {}) => {
   const [docs, total] = await Promise.all([
     Property.find(filter)
       .select(
-        'name propertyType address city locality nearbyLandmarks latitude longitude monthlyRent securityDeposit roomTypes genderPreference foodAvailability amenities images listingStatus isVerified createdAt'
+        'name propertyType address city locality nearbyLandmarks latitude longitude monthlyRent securityDeposit roomTypes roomPricing genderPreference foodAvailability amenities images listingStatus isVerified createdAt'
       )
       .sort(sortMap[sortBy])
       .skip(skip)
@@ -567,6 +759,124 @@ const getPublicPropertyById = async (propertyId) => {
   }
 
   return formatPublicProperty(property, { includeFullDetails: true });
+};
+
+const getPublicPropertiesForComparison = async (idsParam) => {
+  const rawIds = parseStringList(idsParam, { maxItems: 10, maxItemLength: 40 });
+  if (rawIds.length === 0) {
+    return { properties: [], unavailableIds: [] };
+  }
+
+  if (rawIds.length > 4) {
+    throw new AppError('You can compare at most 4 PG properties at a time.', 400);
+  }
+
+  for (const id of rawIds) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new AppError('One or more property IDs are invalid.', 400);
+    }
+  }
+
+  const docs = await Property.find({
+    _id: { $in: rawIds },
+    listingStatus: 'active',
+  }).populate('owner', 'name');
+
+  const docMap = new Map(docs.map((doc) => [doc._id.toString(), doc]));
+  const properties = [];
+  const unavailableIds = [];
+
+  for (const id of rawIds) {
+    const match = docMap.get(id);
+    if (match) {
+      properties.push(formatPublicProperty(match, { includeFullDetails: true }));
+    } else {
+      unavailableIds.push(id);
+    }
+  }
+
+  return { properties, unavailableIds };
+};
+
+const updateOwnerPropertyAvailability = async ({ propertyId, ownerId, roomPricing }) => {
+  const property = await findOwnedPropertyOrFail(propertyId, ownerId);
+
+  if (!Array.isArray(roomPricing) || roomPricing.length === 0) {
+    throw new AppError('roomPricing must be a non-empty array.', 400);
+  }
+
+  const configuredRoomTypes = new Set(property.roomTypes || []);
+  const existingMap = new Map(
+    (property.roomPricing || []).map((entry) => [entry.roomType, entry])
+  );
+  const seenRoomTypes = new Set();
+
+  for (const entry of roomPricing) {
+    const roomType = String(entry?.roomType || '').trim().toLowerCase();
+    if (!ROOM_TYPES.includes(roomType)) {
+      throw new AppError(`Invalid roomType "${roomType}".`, 400);
+    }
+    if (!configuredRoomTypes.has(roomType)) {
+      throw new AppError(
+        `Room type "${roomType}" is not configured on this property.`,
+        400
+      );
+    }
+    if (seenRoomTypes.has(roomType)) {
+      throw new AppError(`Duplicate roomType "${roomType}" in availability update.`, 400);
+    }
+    seenRoomTypes.add(roomType);
+
+    const totalBeds = parseNonNegativeInteger(entry?.totalBeds, `Total beds for ${roomType}`);
+    const occupiedBeds = parseNonNegativeInteger(
+      entry?.occupiedBeds,
+      `Occupied beds for ${roomType}`
+    );
+
+    if (occupiedBeds > totalBeds) {
+      throw new AppError(
+        `Occupied beds (${occupiedBeds}) cannot exceed total beds (${totalBeds}) for ${roomType} room.`,
+        400
+      );
+    }
+
+    const existingEntry = existingMap.get(roomType);
+    const availableBeds = totalBeds - occupiedBeds;
+
+    existingMap.set(roomType, {
+      roomType,
+      rent:
+        typeof existingEntry?.rent === 'number' && Number.isFinite(existingEntry.rent)
+          ? existingEntry.rent
+          : property.monthlyRent,
+      totalBeds,
+      occupiedBeds,
+      availableBeds,
+    });
+  }
+
+  const nextRoomPricing = Array.from(existingMap.values()).filter((entry) =>
+    configuredRoomTypes.has(entry.roomType)
+  );
+
+  const updated = await Property.findOneAndUpdate(
+    {
+      _id: property._id,
+      owner: ownerId,
+      __v: property.__v,
+    },
+    {
+      $set: { roomPricing: nextRoomPricing },
+      $inc: { __v: 1 },
+    },
+    { returnDocument: 'after', runValidators: true }
+  );
+
+  if (!updated) {
+    throw new AppError('Availability was modified concurrently. Please refresh and try again.', 409);
+  }
+
+  return updated;
 };
 
 const findOwnedPropertyOrFail = async (propertyId, ownerId) => {
@@ -727,9 +1037,11 @@ const deleteOwnerProperty = async ({ propertyId, ownerId }) => {
 module.exports = {
   searchPublicProperties,
   getPublicPropertyById,
+  getPublicPropertiesForComparison,
   createOwnerProperty,
   listOwnerProperties,
   getOwnerPropertyById,
   updateOwnerProperty,
+  updateOwnerPropertyAvailability,
   deleteOwnerProperty,
 };

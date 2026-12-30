@@ -1,10 +1,13 @@
 import { AuthProvider } from './context/AuthContext';
+import { CompareProvider } from './context/CompareContext';
 import { AppRoutes } from './routes/AppRoutes';
 
 function App() {
   return (
     <AuthProvider>
-      <AppRoutes />
+      <CompareProvider>
+        <AppRoutes />
+      </CompareProvider>
     </AuthProvider>
   );
 }

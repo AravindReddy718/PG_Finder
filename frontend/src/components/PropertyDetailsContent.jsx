@@ -15,6 +15,64 @@ const DIET_LABELS = {
   not_specified: 'Not specified',
 };
 
+export const getRoomAvailabilityMeta = (entry, fallbackRent = null) => {
+  const rent =
+    typeof entry?.rent === 'number' && Number.isFinite(entry.rent) ? entry.rent : fallbackRent;
+  const totalBeds = entry?.totalBeds;
+  const occupiedBeds = entry?.occupiedBeds;
+  const hasReliable =
+    Number.isInteger(totalBeds) &&
+    totalBeds >= 0 &&
+    Number.isInteger(occupiedBeds) &&
+    occupiedBeds >= 0 &&
+    occupiedBeds <= totalBeds;
+
+  if (!hasReliable) {
+    return {
+      rent,
+      hasAvailabilityData: false,
+      totalBeds: null,
+      occupiedBeds: null,
+      availableBeds: null,
+      statusLabel: 'Not provided',
+      badgeClass: 'avail-badge--neutral',
+    };
+  }
+
+  const availableBeds = totalBeds - occupiedBeds;
+  if (availableBeds === 0) {
+    return {
+      rent,
+      hasAvailabilityData: true,
+      totalBeds,
+      occupiedBeds,
+      availableBeds,
+      statusLabel: 'Fully Occupied',
+      badgeClass: 'avail-badge--red',
+    };
+  }
+  if (availableBeds <= 2) {
+    return {
+      rent,
+      hasAvailabilityData: true,
+      totalBeds,
+      occupiedBeds,
+      availableBeds,
+      statusLabel: 'Limited Availability',
+      badgeClass: 'avail-badge--amber',
+    };
+  }
+  return {
+    rent,
+    hasAvailabilityData: true,
+    totalBeds,
+    occupiedBeds,
+    availableBeds,
+    statusLabel: 'Available',
+    badgeClass: 'avail-badge--green',
+  };
+};
+
 export function PropertyDetailsContent({ property, showStatusBadge = false }) {
   const images = property?.images || [];
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -22,7 +80,14 @@ export function PropertyDetailsContent({ property, showStatusBadge = false }) {
   if (!property) return null;
 
   const activeImage = images[selectedIndex] || images[0] || null;
-  const roomPricing = property.roomPricing || [];
+  const roomPricingMap = new Map(
+    (property.roomPricing || []).map((item) => [item.roomType, item])
+  );
+  const configuredRoomTypes =
+    property.roomTypes?.length > 0
+      ? property.roomTypes
+      : (property.roomPricing || []).map((r) => r.roomType);
+
   const rules = property.rules || [];
   const landmarks = property.nearbyLandmarks || [];
   const amenities = property.amenities || [];
@@ -64,7 +129,10 @@ export function PropertyDetailsContent({ property, showStatusBadge = false }) {
             )}
           </div>
         ) : (
-          <div className="property-media-placeholder" style={{ height: '220px', borderRadius: '10px' }}>
+          <div
+            className="property-media-placeholder"
+            style={{ height: '220px', borderRadius: '10px' }}
+          >
             No property photos uploaded yet.
           </div>
         )}
@@ -147,32 +215,58 @@ export function PropertyDetailsContent({ property, showStatusBadge = false }) {
             )}
           </div>
 
-          {/* 4. Room Types & Availability */}
+          {/* 4. Room Availability Table */}
           <div className="panel-card">
-            <h3>Room Types &amp; Options</h3>
-            <div className="property-tags" style={{ marginTop: '0.6rem' }}>
-              {(property.roomTypes || []).map((roomType) => (
-                <span key={roomType} className="locality-chip" style={{ textTransform: 'capitalize' }}>
-                  {roomType}
-                </span>
-              ))}
-            </div>
+            <h3>Room Availability (Bed-Level)</h3>
+            <p className="field-hint" style={{ marginBottom: '0.85rem' }}>
+              Shows monthly rent and bed availability per sharing type.
+            </p>
 
-            {roomPricing.length > 0 && (
-              <div className="room-pricing-table">
-                {roomPricing.map((item) => (
-                  <div key={item.roomType} className="room-pricing-item">
-                    <strong style={{ textTransform: 'capitalize' }}>{item.roomType} Sharing</strong>
-                    <span>₹{Number(item.rent).toLocaleString('en-IN')}/mo</span>
-                    <span className="beds-pill">
-                      {item.availableBeds > 0
-                        ? `${item.availableBeds} bed${item.availableBeds === 1 ? '' : 's'} available`
-                        : 'Check availability'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="table-scroll-wrap">
+              <table className="availability-table">
+                <thead>
+                  <tr>
+                    <th>Room Type</th>
+                    <th>Monthly Rent</th>
+                    <th>Total Beds</th>
+                    <th>Available Beds</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {configuredRoomTypes.map((roomType) => {
+                    const entry = roomPricingMap.get(roomType);
+                    const meta = getRoomAvailabilityMeta(entry, property.monthlyRent);
+
+                    return (
+                      <tr key={roomType}>
+                        <td style={{ textTransform: 'capitalize', fontWeight: 600 }}>
+                          {roomType}
+                        </td>
+                        <td>
+                          {meta.rent !== null
+                            ? `₹${Number(meta.rent).toLocaleString('en-IN')}`
+                            : 'Not provided'}
+                        </td>
+                        <td>
+                          {meta.hasAvailabilityData ? meta.totalBeds : 'Not provided'}
+                        </td>
+                        <td>
+                          <strong>
+                            {meta.hasAvailabilityData ? meta.availableBeds : 'Not provided'}
+                          </strong>
+                        </td>
+                        <td>
+                          <span className={`avail-badge ${meta.badgeClass}`}>
+                            {meta.statusLabel}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* 5. Food Information */}
@@ -230,7 +324,9 @@ export function PropertyDetailsContent({ property, showStatusBadge = false }) {
                 ))}
               </ul>
             ) : (
-              <p className="field-hint">No specific house rules listed. Contact owner for details.</p>
+              <p className="field-hint">
+                No specific house rules listed. Contact owner for details.
+              </p>
             )}
           </div>
         </div>

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PublicNavbar } from '../../components/PublicNavbar';
 import { PropertyDetailsContent } from '../../components/PropertyDetailsContent';
+import { CompareBar } from '../../components/CompareBar';
+import { useCompare } from '../../context/CompareContext';
 import { searchApi } from '../search/search.api';
 import { extractApiError } from '../../services/api';
 import '../auth/auth.css';
@@ -9,10 +11,13 @@ import '../auth/auth.css';
 export function PublicPropertyDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isSelected, toggleCompare, compareCount } = useCompare();
 
   const [property, setProperty] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const inCompare = isSelected(id);
 
   useEffect(() => {
     let active = true;
@@ -42,14 +47,31 @@ export function PublicPropertyDetailsPage() {
     <div className="search-page">
       <PublicNavbar />
 
-      <main className="search-container" style={{ paddingTop: '2rem', paddingBottom: '3rem' }}>
+      <main className="search-container" style={{ paddingTop: '2rem', paddingBottom: '5rem' }}>
         <div className="page-header-actions">
           <button type="button" className="btn btn-outline" onClick={() => navigate(-1)}>
             ← Back
           </button>
-          <Link to="/search" className="btn btn-outline">
-            Browse All PGs
-          </Link>
+
+          <div className="header-action-group">
+            {property && (
+              <button
+                type="button"
+                className={`btn ${inCompare ? 'btn-secondary' : 'btn-outline'}`}
+                onClick={() => toggleCompare(property.id)}
+              >
+                {inCompare ? 'Added to Compare ✓' : '+ Add to Compare'}
+              </button>
+            )}
+            {compareCount > 0 && (
+              <Link to="/compare" className="btn btn-primary">
+                Compare ({compareCount})
+              </Link>
+            )}
+            <Link to="/search" className="btn btn-outline">
+              Browse All PGs
+            </Link>
+          </div>
         </div>
 
         {loading && (
@@ -70,6 +92,8 @@ export function PublicPropertyDetailsPage() {
 
         {!loading && !error && property && <PropertyDetailsContent property={property} />}
       </main>
+
+      <CompareBar />
     </div>
   );
 }

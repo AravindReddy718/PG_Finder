@@ -6,6 +6,7 @@ const NAV_BY_ROLE = {
   tenant: [
     { label: 'Overview', to: '/tenant/dashboard' },
     { label: 'Search PGs', to: '/search' },
+    { label: 'Compare PGs', to: '/compare' },
     { label: 'My Profile', to: '/tenant/profile' },
     { label: 'My Bookings', to: '/tenant/dashboard', disabled: true },
     { label: 'Scheduled Visits', to: '/tenant/dashboard', disabled: true },

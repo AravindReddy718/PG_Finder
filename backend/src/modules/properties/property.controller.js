@@ -24,6 +24,18 @@ const getPublicPropertyDetails = async (req, res, next) => {
   }
 };
 
+const getComparisonProperties = async (req, res, next) => {
+  try {
+    const result = await propertyService.getPublicPropertiesForComparison(req.query.ids);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const createProperty = async (req, res, next) => {
   try {
     const property = await propertyService.createOwnerProperty({
@@ -89,6 +101,24 @@ const updateMyProperty = async (req, res, next) => {
   }
 };
 
+const updateMyPropertyAvailability = async (req, res, next) => {
+  try {
+    const property = await propertyService.updateOwnerPropertyAvailability({
+      propertyId: req.params.id,
+      ownerId: req.user._id,
+      roomPricing: req.body?.roomPricing,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Room availability updated successfully.',
+      data: { property },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const deleteMyProperty = async (req, res, next) => {
   try {
     await propertyService.deleteOwnerProperty({
@@ -108,9 +138,11 @@ const deleteMyProperty = async (req, res, next) => {
 module.exports = {
   searchProperties,
   getPublicPropertyDetails,
+  getComparisonProperties,
   createProperty,
   getMyProperties,
   getMyPropertyById,
   updateMyProperty,
+  updateMyPropertyAvailability,
   deleteMyProperty,
 };

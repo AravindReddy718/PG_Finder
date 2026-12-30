@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useCompare } from '../context/CompareContext';
 
 const FOOD_LABELS = {
   included: 'Meals Included',
@@ -6,7 +7,29 @@ const FOOD_LABELS = {
   not_available: 'Self-Cook / No Meals',
 };
 
+const getCardAvailabilityInfo = (summary) => {
+  if (!summary || !summary.hasAvailabilityData) {
+    return { label: 'Availability not provided', cls: 'avail-badge--neutral' };
+  }
+  if (summary.availabilityStatus === 'fully_occupied') {
+    return { label: 'Fully Occupied (0 beds)', cls: 'avail-badge--red' };
+  }
+  if (summary.availabilityStatus === 'limited') {
+    return {
+      label: `Limited (${summary.availableBeds} bed${summary.availableBeds === 1 ? '' : 's'} left)`,
+      cls: 'avail-badge--amber',
+    };
+  }
+  return {
+    label: `${summary.availableBeds} beds available`,
+    cls: 'avail-badge--green',
+  };
+};
+
 export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
+  const { isSelected: isInCompare, toggleCompare } = useCompare();
+  const inCompare = isInCompare(property.id);
+
   const coverImage = property.images?.[0]?.url || '';
   const visibleAmenities = (property.amenities || []).slice(0, 4);
   const remainingAmenities = Math.max(0, (property.amenities || []).length - 4);
@@ -16,6 +39,8 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
     Number.isFinite(property.latitude) &&
     typeof property.longitude === 'number' &&
     Number.isFinite(property.longitude);
+
+  const availInfo = getCardAvailabilityInfo(property.availabilitySummary);
 
   return (
     <article
@@ -49,14 +74,16 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
           {property.locality}, {property.city}
         </p>
 
-        {firstLandmark && (
-          <p className="property-landmark-note">Near {firstLandmark}</p>
-        )}
+        {firstLandmark && <p className="property-landmark-note">Near {firstLandmark}</p>}
 
         <div className="property-deposit-line">
           <span>Deposit: ₹{Number(property.securityDeposit).toLocaleString('en-IN')}</span>
           <span>•</span>
           <span>{FOOD_LABELS[property.foodAvailability] || property.foodAvailability}</span>
+        </div>
+
+        <div style={{ marginBottom: '0.65rem' }}>
+          <span className={`avail-badge ${availInfo.cls}`}>{availInfo.label}</span>
         </div>
 
         <div className="property-tags">
@@ -86,8 +113,18 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
             className="btn btn-primary"
             onClick={(e) => e.stopPropagation()}
           >
-            View Full Details
+            View Details
           </Link>
+          <button
+            type="button"
+            className={`btn ${inCompare ? 'btn-secondary' : 'btn-outline'}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleCompare(property.id);
+            }}
+          >
+            {inCompare ? 'Compared ✓' : 'Compare'}
+          </button>
           {onSelectForMap && (
             <button
               type="button"
@@ -103,7 +140,7 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
                 onSelectForMap(property.id);
               }}
             >
-              {hasCoordinates ? 'On Map' : 'No Pin'}
+              {hasCoordinates ? 'Map' : 'No Pin'}
             </button>
           )}
         </div>

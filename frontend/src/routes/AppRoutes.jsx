@@ -6,6 +6,7 @@ import { getDashboardRouteByRole } from '../services/api';
 import { LandingPage } from '../pages/LandingPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import { SearchPGsPage } from '../modules/search/SearchPGsPage';
+import { ComparePGsPage } from '../modules/search/ComparePGsPage';
 import { PublicPropertyDetailsPage } from '../modules/properties/PublicPropertyDetailsPage';
 import { LoginPage } from '../modules/auth/LoginPage';
 import { RegisterPage } from '../modules/auth/RegisterPage';
@@ -72,6 +73,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/search" element={<SearchPGsPage />} />
+      <Route path="/compare" element={<ComparePGsPage />} />
       <Route path="/pg/:id" element={<PublicPropertyDetailsPage />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
 

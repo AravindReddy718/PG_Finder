@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useCompare } from '../context/CompareContext';
 import { getDashboardRouteByRole } from '../services/api';
 
 export function PublicNavbar() {
   const { user, isAuthenticated, logout } = useAuth();
+  const { compareCount } = useCompare();
 
   return (
     <header className="site-navbar">
@@ -15,6 +17,9 @@ export function PublicNavbar() {
           </Link>
           <Link to="/search" className="nav-text-link">
             Search PGs
+          </Link>
+          <Link to="/compare" className="nav-text-link">
+            Compare{compareCount > 0 ? ` (${compareCount})` : ''}
           </Link>
         </div>
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../../../layouts/DashboardLayout';
 import { RoleVerificationPanel } from '../../../components/RoleVerificationPanel';
+import { OwnerRoomAvailabilityCard } from '../../../components/OwnerRoomAvailabilityCard';
 import { useAuth } from '../../../context/AuthContext';
 import { ownerPropertiesApi } from '../properties/ownerProperties.api';
 import { extractApiError } from '../../../services/api';
@@ -181,6 +182,17 @@ export function OwnerDashboardPage() {
           </div>
         )}
       </div>
+
+      {!loading && properties.length > 0 && (
+        <OwnerRoomAvailabilityCard
+          properties={properties}
+          onPropertyUpdated={(updatedProp) =>
+            setProperties((prev) =>
+              prev.map((item) => (item.id === updatedProp.id ? updatedProp : item))
+            )
+          }
+        />
+      )}
 
       <RoleVerificationPanel role="owner" />
     </DashboardLayout>

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { PublicNavbar } from '../../components/PublicNavbar';
 import { PropertyCard } from '../../components/PropertyCard';
 import { PropertySearchMap } from '../../components/PropertySearchMap';
+import { CompareBar } from '../../components/CompareBar';
 import { searchApi } from './search.api';
 import { extractApiError } from '../../services/api';
 import '../auth/auth.css';
@@ -62,6 +63,7 @@ export function SearchPGsPage() {
   const appliedGender = searchParams.get('genderPreference') || '';
   const appliedRoomType = searchParams.get('roomType') || '';
   const appliedFood = searchParams.get('foodAvailable') || '';
+  const appliedMinBeds = searchParams.get('minAvailableBeds') || '';
   const appliedAmenitiesRaw = searchParams.get('amenities') || '';
   const appliedAmenities = useMemo(
     () => parseAmenitiesParam(appliedAmenitiesRaw),
@@ -81,6 +83,7 @@ export function SearchPGsPage() {
   const [genderInput, setGenderInput] = useState(appliedGender);
   const [roomTypeInput, setRoomTypeInput] = useState(appliedRoomType);
   const [foodInput, setFoodInput] = useState(appliedFood);
+  const [minBedsInput, setMinBedsInput] = useState(appliedMinBeds);
   const [amenitiesInput, setAmenitiesInput] = useState(appliedAmenities);
   const [filterValidationError, setFilterValidationError] = useState('');
 
@@ -109,6 +112,7 @@ export function SearchPGsPage() {
     setGenderInput(appliedGender);
     setRoomTypeInput(appliedRoomType);
     setFoodInput(appliedFood);
+    setMinBedsInput(appliedMinBeds);
     setAmenitiesInput(appliedAmenities);
     setFilterValidationError('');
   }, [
@@ -120,6 +124,7 @@ export function SearchPGsPage() {
     appliedGender,
     appliedRoomType,
     appliedFood,
+    appliedMinBeds,
     appliedAmenities,
   ]);
 
@@ -138,6 +143,7 @@ export function SearchPGsPage() {
         genderPreference: appliedGender,
         roomType: appliedRoomType,
         foodAvailable: appliedFood,
+        minAvailableBeds: appliedMinBeds,
         amenities: appliedAmenities,
         sortBy: appliedSort,
         page: appliedPage,
@@ -180,6 +186,7 @@ export function SearchPGsPage() {
     appliedGender,
     appliedRoomType,
     appliedFood,
+    appliedMinBeds,
     appliedAmenities,
     appliedSort,
     appliedPage,
@@ -194,6 +201,7 @@ export function SearchPGsPage() {
     genderPreference = appliedGender,
     roomType = appliedRoomType,
     foodAvailable = appliedFood,
+    minAvailableBeds = appliedMinBeds,
     amenities = appliedAmenities,
     sortBy = appliedSort,
     page = 1,
@@ -207,6 +215,9 @@ export function SearchPGsPage() {
     if (genderPreference) next.genderPreference = genderPreference;
     if (roomType) next.roomType = roomType;
     if (foodAvailable) next.foodAvailable = foodAvailable;
+    if (String(minAvailableBeds).trim()) {
+      next.minAvailableBeds = String(minAvailableBeds).trim();
+    }
     if (Array.isArray(amenities) && amenities.length > 0) {
       next.amenities = amenities.join(',');
     }
@@ -232,6 +243,15 @@ export function SearchPGsPage() {
       return false;
     }
 
+    const bedsStr = String(minBedsInput).trim();
+    if (bedsStr !== '') {
+      const bedsNum = Number(bedsStr);
+      if (!Number.isInteger(bedsNum) || bedsNum < 0) {
+        setFilterValidationError('Minimum available beds must be a non-negative whole number.');
+        return false;
+      }
+    }
+
     setFilterValidationError('');
     return true;
   };
@@ -250,6 +270,7 @@ export function SearchPGsPage() {
         genderPreference: genderInput,
         roomType: roomTypeInput,
         foodAvailable: foodInput,
+        minAvailableBeds: minBedsInput,
         amenities: amenitiesInput,
         sortBy: appliedSort,
         page: 1,
@@ -267,6 +288,7 @@ export function SearchPGsPage() {
     setGenderInput('');
     setRoomTypeInput('');
     setFoodInput('');
+    setMinBedsInput('');
     setAmenitiesInput([]);
     setFilterValidationError('');
     setSearchParams({});
@@ -297,6 +319,12 @@ export function SearchPGsPage() {
   if (appliedRoomType) activeChips.push({ key: 'roomType', label: `Room: ${appliedRoomType}` });
   if (appliedFood === 'true') activeChips.push({ key: 'foodAvailable', label: 'Food Available' });
   if (appliedFood === 'false') activeChips.push({ key: 'foodAvailable', label: 'No Food' });
+  if (appliedMinBeds && Number(appliedMinBeds) >= 1) {
+    activeChips.push({
+      key: 'minAvailableBeds',
+      label: `${appliedMinBeds}+ Available Beds`,
+    });
+  }
   appliedAmenities.forEach((amenity) => {
     activeChips.push({ key: `amenity:${amenity}`, label: amenity, amenity });
   });
@@ -323,6 +351,7 @@ export function SearchPGsPage() {
     (appliedGender ? 1 : 0) +
     (appliedRoomType ? 1 : 0) +
     (appliedFood ? 1 : 0) +
+    (appliedMinBeds ? 1 : 0) +
     appliedAmenities.length;
 
   return (
@@ -578,6 +607,30 @@ export function SearchPGsPage() {
               </div>
 
               <div className="filter-group">
+                <label htmlFor="filter-min-beds" className="filter-group-label">
+                  Bed Availability
+                </label>
+                <input
+                  id="filter-min-beds"
+                  type="number"
+                  min="0"
+                  step="1"
+                  className="form-input"
+                  placeholder="Min available beds (e.g., 1)"
+                  value={minBedsInput}
+                  onChange={(e) => setMinBedsInput(e.target.value)}
+                />
+                <label className="checkbox-row" style={{ marginTop: '0.45rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={Number(minBedsInput) >= 1}
+                    onChange={(e) => setMinBedsInput(e.target.checked ? '1' : '')}
+                  />
+                  <span>Only show PGs with available beds</span>
+                </label>
+              </div>
+
+              <div className="filter-group">
                 <span className="filter-group-label">Amenities (matches all selected)</span>
                 <div className="amenities-checkbox-list">
                   {AMENITY_FILTER_OPTIONS.map((amenity) => {
@@ -694,6 +747,8 @@ export function SearchPGsPage() {
           </section>
         </div>
       </main>
+
+      <CompareBar />
     </div>
   );
 }

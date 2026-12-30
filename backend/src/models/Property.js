@@ -34,12 +34,22 @@ const roomPricingSchema = new mongoose.Schema(
     rent: {
       type: Number,
       min: [500, 'Room rent must be at least ₹500.'],
-      required: true,
+      default: null,
+    },
+    totalBeds: {
+      type: Number,
+      min: [0, 'Total beds cannot be negative.'],
+      default: null,
+    },
+    occupiedBeds: {
+      type: Number,
+      min: [0, 'Occupied beds cannot be negative.'],
+      default: null,
     },
     availableBeds: {
       type: Number,
       min: [0, 'Available beds cannot be negative.'],
-      default: 0,
+      default: null,
     },
   },
   { _id: false }
@@ -210,6 +220,12 @@ const propertySchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    seedKey: {
+      type: String,
+      unique: true,
+      sparse: true,
+      select: false,
     },
   },
   {
