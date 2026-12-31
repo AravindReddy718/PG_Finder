@@ -5,6 +5,9 @@ const errorHandler = require('./middleware/error.middleware');
 const authRoutes = require('./modules/auth/auth.routes');
 const profileRoutes = require('./modules/profile/profile.routes');
 const propertyRoutes = require('./modules/properties/property.routes');
+const wishlistRoutes = require('./modules/tenant/wishlist/wishlist.routes');
+const bookingRoutes = require('./modules/bookings/booking.routes');
+const notificationRoutes = require('./modules/notifications/notification.routes');
 const adminOwnerRoutes = require('./modules/admin/users/adminOwner.routes');
 
 const app = express();
@@ -29,6 +32,9 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/properties', propertyRoutes);
+app.use('/api/wishlist', wishlistRoutes);
+app.use('/api/bookings', bookingRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin/owner-applications', adminOwnerRoutes);
 
 app.use((req, res) => {

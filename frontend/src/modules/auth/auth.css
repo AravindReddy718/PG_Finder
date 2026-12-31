@@ -48,7 +48,7 @@
   font-size: 0.8rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #a7c4bc;
+  color: #e6b496;
   font-weight: 600;
 }
 
@@ -64,7 +64,7 @@
 }
 
 .auth-brand-body p {
-  color: #d3e2de;
+  color: #ded6cc;
   font-size: 1rem;
   margin: 0 0 2rem;
 }
@@ -92,7 +92,7 @@
 
 .auth-trust-item span {
   font-size: 0.82rem;
-  color: #c7dad5;
+  color: #cfc6ba;
 }
 
 .auth-quote {
@@ -100,13 +100,13 @@
   padding-top: 1.5rem;
   border-top: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 0.92rem;
-  color: #e4eeeb;
+  color: #ebe5dc;
 }
 
 .auth-quote footer {
   margin-top: 0.5rem;
   font-size: 0.82rem;
-  color: #a7c4bc;
+  color: #e6b496;
 }
 
 .auth-form-panel {
@@ -214,7 +214,7 @@
 .form-input:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(217, 83, 56, 0.14);
+  box-shadow: 0 0 0 3px rgba(198, 106, 54, 0.16);
 }
 
 .form-input--with-toggle {
@@ -477,8 +477,8 @@
 }
 
 .dashboard-sidebar--admin .role-pill {
-  background-color: rgba(217, 83, 56, 0.2);
-  color: #f4a292;
+  background-color: #fceee6;
+  color: #9a4d22;
 }
 
 .sidebar-nav {

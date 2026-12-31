@@ -1034,7 +1034,68 @@ const deleteOwnerProperty = async ({ propertyId, ownerId }) => {
   return { deletedId: propertyId };
 };
 
+const FEATURED_CITIES = ['Bengaluru', 'Hyderabad', 'Chennai', 'Pune', 'Vijayawada'];
+
+const getFeaturedOverview = async (rawLimit = 6) => {
+  const parsedLimit = Number(rawLimit);
+  const limit = Number.isInteger(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 12) : 6;
+
+  const publicFields =
+    'name propertyType address city locality nearbyLandmarks latitude longitude monthlyRent securityDeposit roomTypes roomPricing genderPreference foodAvailability amenities images listingStatus isVerified createdAt';
+
+  const [withPhotos, cityAgg, totalActive] = await Promise.all([
+    Property.find({ listingStatus: 'active', 'images.0': { $exists: true } })
+      .select(publicFields)
+      .sort({ isVerified: -1, createdAt: -1 })
+      .limit(limit),
+    Property.aggregate([
+      { $match: { listingStatus: 'active' } },
+      {
+        $group: {
+          _id: { $toLower: '$city' },
+          city: { $first: '$city' },
+          count: { $sum: 1 },
+          coverImage: { $first: { $arrayElemAt: ['$images.url', 0] } },
+        },
+      },
+    ]),
+    Property.countDocuments({ listingStatus: 'active' }),
+  ]);
+
+  let docs = withPhotos;
+  if (docs.length < limit) {
+    const pickedIds = docs.map((d) => d._id);
+    const extra = await Property.find({
+      listingStatus: 'active',
+      _id: { $nin: pickedIds },
+    })
+      .select(publicFields)
+      .sort({ createdAt: -1 })
+      .limit(limit - docs.length);
+    docs = [...docs, ...extra];
+  }
+
+  const cityMap = new Map(cityAgg.map((entry) => [entry._id, entry]));
+  const cityStats = FEATURED_CITIES.map((cityName) => {
+    const hit = cityMap.get(cityName.toLowerCase());
+    return {
+      city: cityName,
+      count: hit?.count || 0,
+      coverImage: hit?.coverImage || '',
+    };
+  });
+
+  return {
+    properties: docs.map((doc) => formatPublicProperty(doc, { includeFullDetails: false })),
+    cityStats,
+    totalActive,
+  };
+};
+
 module.exports = {
+  formatPublicProperty,
+  getRoomAvailabilityStatus,
+  getFeaturedOverview,
   searchPublicProperties,
   getPublicPropertyById,
   getPublicPropertiesForComparison,

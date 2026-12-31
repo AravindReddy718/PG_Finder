@@ -49,6 +49,62 @@ export const getDashboardRouteByRole = (userOrRole) => {
   return '/';
 };
 
+export const getPostAuthRedirectPath = (user, fromLocation) => {
+  const defaultRoute = getDashboardRouteByRole(user);
+  if (!user) return '/';
+
+  if (user.role === 'owner') {
+    if (user.accountStatus !== 'active' || user.ownerApprovalStatus !== 'approved') {
+      return defaultRoute;
+    }
+  } else if (user.accountStatus !== 'active') {
+    return defaultRoute;
+  }
+
+  if (!fromLocation?.pathname) {
+    return defaultRoute;
+  }
+
+  const target = `${fromLocation.pathname}${fromLocation.search || ''}${fromLocation.hash || ''}`;
+  const blockedPublicPaths = new Set([
+    '/',
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
+    '/unauthorized',
+  ]);
+  if (blockedPublicPaths.has(fromLocation.pathname)) {
+    return defaultRoute;
+  }
+
+  const p = fromLocation.pathname;
+  if (user.role === 'tenant') {
+    const allowedTenant =
+      p === '/search' ||
+      p === '/compare' ||
+      p.startsWith('/pg/') ||
+      p === '/wishlist' ||
+      p === '/my-bookings' ||
+      p.startsWith('/tenant/');
+    return allowedTenant ? target : defaultRoute;
+  }
+
+  if (user.role === 'owner') {
+    const allowedOwner =
+      p.startsWith('/owner/') || p === '/search' || p === '/compare' || p.startsWith('/pg/');
+    return allowedOwner ? target : defaultRoute;
+  }
+
+  if (user.role === 'admin') {
+    const allowedAdmin =
+      p.startsWith('/admin/') || p === '/search' || p === '/compare' || p.startsWith('/pg/');
+    return allowedAdmin ? target : defaultRoute;
+  }
+
+  return defaultRoute;
+};
+
 export const extractApiError = (error, fallback = 'Something went wrong. Please try again.') =>
   error?.response?.data?.message || error?.message || fallback;
 

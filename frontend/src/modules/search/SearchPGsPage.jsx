@@ -4,6 +4,7 @@ import { PublicNavbar } from '../../components/PublicNavbar';
 import { PropertyCard } from '../../components/PropertyCard';
 import { PropertySearchMap } from '../../components/PropertySearchMap';
 import { CompareBar } from '../../components/CompareBar';
+import { SkeletonGrid } from '../../components/SkeletonCard';
 import { searchApi } from './search.api';
 import { extractApiError } from '../../services/api';
 import '../auth/auth.css';
@@ -668,9 +669,7 @@ export function SearchPGsPage() {
             {error && <div className="alert alert-error">{error}</div>}
 
             {loading ? (
-              <div className="panel-card">
-                <p>Loading matching PG accommodations...</p>
-              </div>
+              <SkeletonGrid count={6} />
             ) : properties.length === 0 ? (
               <div className="panel-card empty-state-card">
                 <h3>No matching PG accommodations found</h3>

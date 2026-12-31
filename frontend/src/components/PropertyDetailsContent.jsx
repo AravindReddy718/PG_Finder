@@ -73,7 +73,7 @@ export const getRoomAvailabilityMeta = (entry, fallbackRent = null) => {
   };
 };
 
-export function PropertyDetailsContent({ property, showStatusBadge = false }) {
+export function PropertyDetailsContent({ property, showStatusBadge = false, sidebarActions = null }) {
   const images = property?.images || [];
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -352,6 +352,8 @@ export function PropertyDetailsContent({ property, showStatusBadge = false }) {
                 </div>
               )}
             </div>
+
+            {sidebarActions}
 
             <hr className="card-divider" />
 

@@ -1,8 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { RoleBasedRoute } from '../components/RoleBasedRoute';
-import { getDashboardRouteByRole } from '../services/api';
+import { getDashboardRouteByRole, getPostAuthRedirectPath } from '../services/api';
 import { LandingPage } from '../pages/LandingPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import { SearchPGsPage } from '../modules/search/SearchPGsPage';
@@ -14,8 +14,11 @@ import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage';
 import { TenantDashboardPage } from '../modules/tenant/dashboard/TenantDashboardPage';
 import { TenantProfilePage } from '../modules/tenant/profile/TenantProfilePage';
+import { WishlistPage } from '../modules/tenant/wishlist/WishlistPage';
+import { TenantBookingsPage } from '../modules/tenant/bookings/TenantBookingsPage';
 import { OwnerDashboardPage } from '../modules/owner/dashboard/OwnerDashboardPage';
 import { OwnerProfilePage } from '../modules/owner/profile/OwnerProfilePage';
+import { OwnerBookingsPage } from '../modules/owner/bookings/OwnerBookingsPage';
 import { PendingApprovalPage } from '../modules/owner/PendingApprovalPage';
 import { ApplicationRejectedPage } from '../modules/owner/ApplicationRejectedPage';
 import { MyPropertiesPage } from '../modules/owner/properties/MyPropertiesPage';
@@ -27,13 +30,14 @@ import { OwnerApplicationsPage } from '../modules/admin/users/OwnerApplicationsP
 
 function GuestOnlyRoute({ children }) {
   const { user, isAuthenticated, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return <div className="screen-loader">Loading...</div>;
   }
 
   if (isAuthenticated) {
-    return <Navigate to={getDashboardRouteByRole(user)} replace />;
+    return <Navigate to={getPostAuthRedirectPath(user, location.state?.from)} replace />;
   }
 
   return children;
@@ -72,9 +76,6 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/search" element={<SearchPGsPage />} />
-      <Route path="/compare" element={<ComparePGsPage />} />
-      <Route path="/pg/:id" element={<PublicPropertyDetailsPage />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
       <Route
@@ -97,9 +98,17 @@ export function AppRoutes() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route element={<ProtectedRoute />}>
+        <Route element={<RoleBasedRoute allowedRoles={['tenant', 'owner', 'admin']} />}>
+          <Route path="/search" element={<SearchPGsPage />} />
+          <Route path="/compare" element={<ComparePGsPage />} />
+          <Route path="/pg/:id" element={<PublicPropertyDetailsPage />} />
+        </Route>
+
         <Route element={<RoleBasedRoute allowedRoles={['tenant']} />}>
           <Route path="/tenant/dashboard" element={<TenantDashboardPage />} />
           <Route path="/tenant/profile" element={<TenantProfilePage />} />
+          <Route path="/wishlist" element={<WishlistPage />} />
+          <Route path="/my-bookings" element={<TenantBookingsPage />} />
         </Route>
 
         <Route element={<RoleBasedRoute allowedRoles={['owner']} />}>
@@ -109,6 +118,7 @@ export function AppRoutes() {
           <Route path="/owner/properties/new" element={<AddPropertyPage />} />
           <Route path="/owner/properties/:id" element={<PropertyDetailsPage />} />
           <Route path="/owner/properties/:id/edit" element={<EditPropertyPage />} />
+          <Route path="/owner/bookings" element={<OwnerBookingsPage />} />
         </Route>
 
         <Route

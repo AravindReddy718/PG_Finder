@@ -3,29 +3,67 @@ import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../../../layouts/DashboardLayout';
 import { RoleVerificationPanel } from '../../../components/RoleVerificationPanel';
 import { OwnerRoomAvailabilityCard } from '../../../components/OwnerRoomAvailabilityCard';
+import { SkeletonGrid } from '../../../components/SkeletonCard';
+import { BuildingIcon, CalendarIcon, PlusIcon, UserIcon } from '../../../components/Icons';
 import { useAuth } from '../../../context/AuthContext';
 import { ownerPropertiesApi } from '../properties/ownerProperties.api';
+import { bookingsApi } from '../../tenant/bookings/bookings.api';
 import { extractApiError } from '../../../services/api';
+
+const formatDate = (value) => {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return parsed.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
 
 export function OwnerDashboardPage() {
   const { user } = useAuth();
   const [properties, setProperties] = useState([]);
   const [stats, setStats] = useState({ total: 0, active: 0, pending: 0, inactive: 0 });
+  const [bookings, setBookings] = useState([]);
+  const [bookingCounts, setBookingCounts] = useState({
+    all: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    cancelled: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    ownerPropertiesApi
-      .getMyProperties()
-      .then((res) => {
-        if (active) {
-          setProperties(res?.data?.properties || []);
-          setStats(res?.data?.stats || { total: 0, active: 0, pending: 0, inactive: 0 });
+    Promise.allSettled([
+      ownerPropertiesApi.getMyProperties(),
+      bookingsApi.getOwnerBookings('all'),
+    ])
+      .then(([propRes, bookingRes]) => {
+        if (!active) return;
+
+        if (propRes.status === 'fulfilled') {
+          setProperties(propRes.value?.data?.properties || []);
+          setStats(propRes.value?.data?.stats || { total: 0, active: 0, pending: 0, inactive: 0 });
+        } else {
+          setError(extractApiError(propRes.reason, 'Unable to load owner listings.'));
         }
-      })
-      .catch((err) => {
-        if (active) setError(extractApiError(err, 'Unable to load owner listings.'));
+
+        if (bookingRes.status === 'fulfilled') {
+          setBookings(bookingRes.value?.data?.bookings || []);
+          setBookingCounts(
+            bookingRes.value?.data?.counts || {
+              all: 0,
+              pending: 0,
+              approved: 0,
+              rejected: 0,
+              cancelled: 0,
+            }
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -44,14 +82,42 @@ export function OwnerDashboardPage() {
   return (
     <DashboardLayout
       title={`Owner Workspace — ${user?.name || 'PG Owner'}`}
-      subtitle="Complete your profile, publish PG accommodations, and manage property listings."
+      subtitle="Manage your PG accommodations, bed availability, and incoming tenant booking requests."
     >
+      <section className="dashboard-hero-banner">
+        <div className="dashboard-hero-copy">
+          <span className="dashboard-hero-kicker">Approved PG Owner</span>
+          <h2>Manage your accommodations &amp; incoming tenant requests.</h2>
+          <p>
+            Keep room bed availability accurate, respond to pending tenant booking requests, and
+            maintain your listing photos and pricing.
+          </p>
+        </div>
+
+        <div className="dashboard-hero-actions">
+          <Link to="/owner/properties/new" className="btn btn-primary">
+            <PlusIcon size={16} />
+            Add PG Accommodation
+          </Link>
+          <Link to="/owner/bookings?status=pending" className="btn btn-outline-light">
+            <CalendarIcon size={15} />
+            Review Pending Requests ({bookingCounts.pending})
+          </Link>
+        </div>
+      </section>
+
       <div className="page-header-actions">
-        <Link to="/owner/properties/new" className="btn btn-primary">
-          + Add PG Accommodation
+        <Link to="/owner/bookings" className="btn btn-outline">
+          <CalendarIcon size={15} />
+          All Booking Requests ({bookingCounts.all})
         </Link>
         <Link to="/owner/properties" className="btn btn-outline">
-          View All Accommodations
+          <BuildingIcon size={15} />
+          My Accommodations ({stats.total})
+        </Link>
+        <Link to="/owner/profile" className="btn btn-outline">
+          <UserIcon size={15} />
+          Owner Profile
         </Link>
       </div>
 
@@ -59,22 +125,30 @@ export function OwnerDashboardPage() {
 
       <div className="kpi-grid">
         <div className="kpi-card">
-          <span>Total PG Listings</span>
+          <span>Total Properties</span>
           <strong>{loading ? '—' : stats.total}</strong>
+          <Link to="/owner/properties" className="kpi-link">
+            Manage properties &rarr;
+          </Link>
         </div>
         <div className="kpi-card">
           <span>Active Listings</span>
           <strong>{loading ? '—' : stats.active}</strong>
+          <span className="kpi-sub">Visible on public search</span>
         </div>
         <div className="kpi-card">
-          <span>Pending Listings</span>
-          <strong>{loading ? '—' : stats.pending}</strong>
+          <span>Pending Bookings</span>
+          <strong>{loading ? '—' : bookingCounts.pending}</strong>
+          <Link to="/owner/bookings?status=pending" className="kpi-link">
+            Review requests &rarr;
+          </Link>
         </div>
         <div className="kpi-card">
-          <span>Owner Approval</span>
-          <strong style={{ textTransform: 'capitalize' }}>
-            {user?.ownerApprovalStatus || 'approved'}
-          </strong>
+          <span>Approved Bookings</span>
+          <strong>{loading ? '—' : bookingCounts.approved}</strong>
+          <Link to="/owner/bookings?status=approved" className="kpi-link">
+            Total {bookingCounts.all} requests &rarr;
+          </Link>
         </div>
       </div>
 
@@ -118,21 +192,85 @@ export function OwnerDashboardPage() {
         </div>
       )}
 
+      {/* Incoming Booking Requests */}
       <div className="panel-card">
         <div className="panel-card-header">
           <div>
-            <h3>Recent Accommodations</h3>
-            <p>Your most recently updated PG listings.</p>
+            <h3>Recent Booking Requests</h3>
+            <p>
+              Incoming tenant requests across your properties. Approving re-checks live room bed
+              availability automatically.
+            </p>
+          </div>
+          <Link to="/owner/bookings" className="text-link">
+            Manage all ({bookingCounts.all}) &rarr;
+          </Link>
+        </div>
+
+        {loading ? (
+          <SkeletonGrid count={2} />
+        ) : bookings.length === 0 ? (
+          <div className="empty-inline">
+            <p>No tenant booking requests received yet.</p>
+            <Link to="/owner/bookings" className="btn btn-outline">
+              Open Bookings Center
+            </Link>
+          </div>
+        ) : (
+          <div className="recent-properties-list">
+            {bookings.slice(0, 4).map((booking) => (
+              <div key={booking.id} className="recent-property-row">
+                <div className="recent-property-thumb">
+                  {booking.property?.coverImage ? (
+                    <img src={booking.property.coverImage} alt={booking.property?.name} />
+                  ) : (
+                    <span>PG</span>
+                  )}
+                </div>
+                <div className="recent-property-info">
+                  <strong>
+                    {booking.tenant?.name || 'Tenant'} &rarr; {booking.property?.name || 'PG'}
+                  </strong>
+                  <span>
+                    {booking.roomType} &middot; {booking.numberOfBeds}{' '}
+                    {booking.numberOfBeds === 1 ? 'bed' : 'beds'} &middot; Move-in{' '}
+                    {formatDate(booking.requestedMoveInDate)} &middot; {booking.requestedDuration}{' '}
+                    mo
+                  </span>
+                </div>
+                <span className={`status-badge status-badge--${booking.status}`}>
+                  {booking.status}
+                </span>
+                <div className="recent-property-actions">
+                  <Link
+                    to={`/owner/bookings?status=${booking.status}`}
+                    className="btn btn-outline"
+                  >
+                    Review
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Recent Accommodations */}
+      <div className="panel-card">
+        <div className="panel-card-header">
+          <div>
+            <h3>Your PG Accommodations</h3>
+            <p>Quick access to view details, edit listings, or manage photos.</p>
           </div>
           {properties.length > 0 && (
             <Link to="/owner/properties" className="text-link">
-              Manage all →
+              Manage all ({stats.total}) &rarr;
             </Link>
           )}
         </div>
 
         {loading ? (
-          <p>Loading recent accommodations...</p>
+          <SkeletonGrid count={2} />
         ) : properties.length === 0 ? (
           <div className="empty-inline">
             <p>You haven&apos;t added any PG accommodations yet.</p>
@@ -154,7 +292,7 @@ export function OwnerDashboardPage() {
                 <div className="recent-property-info">
                   <strong>{property.name}</strong>
                   <span>
-                    {property.locality}, {property.city} · ₹
+                    {property.locality}, {property.city} &middot; ₹
                     {Number(property.monthlyRent).toLocaleString('en-IN')}/mo
                   </span>
                 </div>

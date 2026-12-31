@@ -7,6 +7,7 @@ const { uploadPropertyImages } = require('../../middleware/upload.middleware');
 const router = express.Router();
 
 // Public discovery endpoints (registered before /:id and owner middleware)
+router.get('/featured', propertyController.getFeaturedOverview);
 router.get('/search', propertyController.searchProperties);
 router.get('/compare', propertyController.getComparisonProperties);
 router.get('/public/:id', propertyController.getPublicPropertyDetails);

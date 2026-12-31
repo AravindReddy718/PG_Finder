@@ -1,18 +1,22 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { useCompare } from '../context/CompareContext';
+import { useWishlist } from '../context/WishlistContext';
+import { useToast } from '../context/ToastContext';
+import { BedIcon, CompareIcon, HeartIcon, MapPinIcon, UtensilsIcon } from './Icons';
 
 const FOOD_LABELS = {
   included: 'Meals Included',
   optional: 'Optional Meals',
-  not_available: 'Self-Cook / No Meals',
+  not_available: 'No Meals / Self-Cook',
 };
 
 const getCardAvailabilityInfo = (summary) => {
   if (!summary || !summary.hasAvailabilityData) {
-    return { label: 'Availability not provided', cls: 'avail-badge--neutral' };
+    return { label: 'Availability not listed', cls: 'avail-badge--neutral' };
   }
   if (summary.availabilityStatus === 'fully_occupied') {
-    return { label: 'Fully Occupied (0 beds)', cls: 'avail-badge--red' };
+    return { label: 'Fully Occupied', cls: 'avail-badge--red' };
   }
   if (summary.availabilityStatus === 'limited') {
     return {
@@ -27,12 +31,19 @@ const getCardAvailabilityInfo = (summary) => {
 };
 
 export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
+  const { user, isAuthenticated } = useAuth();
   const { isSelected: isInCompare, toggleCompare } = useCompare();
+  const { isTenant, isWishlisted, isToggling, toggleWishlist } = useWishlist();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
   const inCompare = isInCompare(property.id);
+  const saved = isWishlisted(property.id);
+  const togglingWishlist = isToggling(property.id);
 
   const coverImage = property.images?.[0]?.url || '';
-  const visibleAmenities = (property.amenities || []).slice(0, 4);
-  const remainingAmenities = Math.max(0, (property.amenities || []).length - 4);
+  const visibleAmenities = (property.amenities || []).slice(0, 3);
+  const remainingAmenities = Math.max(0, (property.amenities || []).length - 3);
   const firstLandmark = property.nearbyLandmarks?.[0] || '';
   const hasCoordinates =
     typeof property.latitude === 'number' &&
@@ -41,6 +52,31 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
     Number.isFinite(property.longitude);
 
   const availInfo = getCardAvailabilityInfo(property.availabilitySummary);
+
+  const handleWishlistClick = async (e) => {
+    e.stopPropagation();
+    if (!isAuthenticated) {
+      showToast({
+        type: 'info',
+        title: 'Sign in required',
+        message: 'Sign in as a Tenant to save PG accommodations to your wishlist.',
+      });
+      navigate('/login');
+      return;
+    }
+    if (!isTenant) {
+      showToast({
+        type: 'info',
+        title: 'Tenant Feature',
+        message:
+          user?.role === 'owner'
+            ? 'Wishlist saving is available for Tenant accounts.'
+            : 'Only active Tenant accounts can save PGs to a wishlist.',
+      });
+      return;
+    }
+    await toggleWishlist(property.id);
+  };
 
   return (
     <article
@@ -53,10 +89,22 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
     >
       <div className="property-card-media">
         {coverImage ? (
-          <img src={coverImage} alt={property.name} />
+          <img src={coverImage} alt={property.name} loading="lazy" />
         ) : (
           <div className="property-media-placeholder">No Photos Available</div>
         )}
+
+        <button
+          type="button"
+          className={`wishlist-heart-btn ${saved ? 'wishlist-heart-btn--saved' : ''}`}
+          aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+          title={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+          disabled={togglingWishlist}
+          onClick={handleWishlistClick}
+        >
+          <HeartIcon size={17} filled={saved} />
+        </button>
+
         <span className="status-badge property-status-pill property-gender-pill">
           {property.genderPreference}
         </span>
@@ -64,26 +112,41 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
 
       <div className="property-card-body">
         <div className="property-card-top">
-          <h3>{property.name}</h3>
-          <strong className="property-rent">
-            ₹{Number(property.monthlyRent).toLocaleString('en-IN')}/mo
-          </strong>
+          <h3>
+            <Link to={`/pg/${property.id}`} onClick={(e) => e.stopPropagation()}>
+              {property.name}
+            </Link>
+          </h3>
+          <div className="property-price-stack">
+            <strong className="property-rent">
+              ₹{Number(property.monthlyRent).toLocaleString('en-IN')}
+            </strong>
+            <span>/mo</span>
+          </div>
         </div>
 
         <p className="property-location">
-          {property.locality}, {property.city}
+          <MapPinIcon size={14} />
+          <span>
+            {property.locality}, {property.city}
+          </span>
         </p>
 
         {firstLandmark && <p className="property-landmark-note">Near {firstLandmark}</p>}
 
         <div className="property-deposit-line">
-          <span>Deposit: ₹{Number(property.securityDeposit).toLocaleString('en-IN')}</span>
+          <span>Deposit ₹{Number(property.securityDeposit).toLocaleString('en-IN')}</span>
           <span>•</span>
-          <span>{FOOD_LABELS[property.foodAvailability] || property.foodAvailability}</span>
+          <span className="inline-icon-text">
+            <UtensilsIcon size={13} />
+            {FOOD_LABELS[property.foodAvailability] || property.foodAvailability}
+          </span>
         </div>
 
-        <div style={{ marginBottom: '0.65rem' }}>
-          <span className={`avail-badge ${availInfo.cls}`}>{availInfo.label}</span>
+        <div className="property-avail-row">
+          <span className={`avail-badge ${availInfo.cls}`}>
+            <BedIcon size={13} /> {availInfo.label}
+          </span>
         </div>
 
         <div className="property-tags">
@@ -123,7 +186,8 @@ export function PropertyCard({ property, isSelected = false, onSelectForMap }) {
               toggleCompare(property.id);
             }}
           >
-            {inCompare ? 'Compared ✓' : 'Compare'}
+            <CompareIcon size={14} />
+            {inCompare ? 'Added' : 'Compare'}
           </button>
           {onSelectForMap && (
             <button

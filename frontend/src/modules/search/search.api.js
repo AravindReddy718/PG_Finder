@@ -1,6 +1,11 @@
 import api from '../../services/api';
 
 export const searchApi = {
+  getFeaturedOverview: async (limit = 6) => {
+    const { data } = await api.get('/properties/featured', { params: { limit } });
+    return data;
+  },
+
   searchProperties: async ({
     city = '',
     locality = '',

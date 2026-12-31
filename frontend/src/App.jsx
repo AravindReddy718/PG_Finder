@@ -1,14 +1,20 @@
+import { ToastProvider } from './context/ToastContext';
 import { AuthProvider } from './context/AuthContext';
+import { WishlistProvider } from './context/WishlistContext';
 import { CompareProvider } from './context/CompareContext';
 import { AppRoutes } from './routes/AppRoutes';
 
 function App() {
   return (
-    <AuthProvider>
-      <CompareProvider>
-        <AppRoutes />
-      </CompareProvider>
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <WishlistProvider>
+          <CompareProvider>
+            <AppRoutes />
+          </CompareProvider>
+        </WishlistProvider>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
 

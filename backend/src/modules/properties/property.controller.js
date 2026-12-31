@@ -1,5 +1,17 @@
 const propertyService = require('./property.service');
 
+const getFeaturedOverview = async (req, res, next) => {
+  try {
+    const result = await propertyService.getFeaturedOverview(req.query.limit);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const searchProperties = async (req, res, next) => {
   try {
     const result = await propertyService.searchPublicProperties(req.query);
@@ -136,6 +148,7 @@ const deleteMyProperty = async (req, res, next) => {
 };
 
 module.exports = {
+  getFeaturedOverview,
   searchProperties,
   getPublicPropertyDetails,
   getComparisonProperties,

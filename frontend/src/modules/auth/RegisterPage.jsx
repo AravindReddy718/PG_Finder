@@ -1,27 +1,32 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../../layouts/AuthLayout';
 import { GoogleAuthButton } from '../../components/GoogleAuthButton';
 import { useAuth } from '../../context/AuthContext';
-import { extractApiError, getDashboardRouteByRole } from '../../services/api';
+import { extractApiError, getPostAuthRedirectPath } from '../../services/api';
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/;
 
 export function RegisterPage() {
   const { register, googleLogin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'tenant',
+    role: location.state?.preferredRole === 'owner' ? 'owner' : 'tenant',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [apiError, setApiError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const redirectNotice = location.state?.from?.pathname
+    ? 'Create a Tenant account to continue to PG listings, wishlist, comparison, and bookings.'
+    : '';
 
   const validate = () => {
     const errors = {};
@@ -57,7 +62,7 @@ export function RegisterPage() {
         password: formData.password,
         role: formData.role,
       });
-      navigate(getDashboardRouteByRole(user), { replace: true });
+      navigate(getPostAuthRedirectPath(user, location.state?.from), { replace: true });
     } catch (error) {
       setApiError(extractApiError(error, 'Registration failed. Please try again.'));
     } finally {
@@ -71,7 +76,7 @@ export function RegisterPage() {
     setSubmitting(true);
     try {
       const user = await googleLogin(credential, formData.role);
-      navigate(getDashboardRouteByRole(user), { replace: true });
+      navigate(getPostAuthRedirectPath(user, location.state?.from), { replace: true });
     } catch (error) {
       setApiError(extractApiError(error, 'Google Sign-Up failed.'));
     } finally {
@@ -84,6 +89,7 @@ export function RegisterPage() {
       title="Create your account"
       subtitle="Join PG Finder as a tenant looking for a stay or as a property owner."
     >
+      {redirectNotice && <div className="alert alert-success">{redirectNotice}</div>}
       {apiError && <div className="alert alert-error">{apiError}</div>}
 
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -201,7 +207,7 @@ export function RegisterPage() {
 
       <p className="auth-footer-text">
         Already have an account?{' '}
-        <Link to="/login" className="text-link">
+        <Link to="/login" state={location.state} className="text-link">
           Sign in
         </Link>
       </p>

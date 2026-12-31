@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../../layouts/AuthLayout';
 import { GoogleAuthButton } from '../../components/GoogleAuthButton';
 import { useAuth } from '../../context/AuthContext';
-import { extractApiError, getDashboardRouteByRole } from '../../services/api';
+import { extractApiError, getPostAuthRedirectPath } from '../../services/api';
 
 export function LoginPage() {
   const { login, googleLogin } = useAuth();
@@ -16,7 +16,9 @@ export function LoginPage() {
   const [apiError, setApiError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const infoMessage = location.state?.message || '';
+  const infoMessage =
+    location.state?.message ||
+    (location.state?.from?.pathname ? 'Please sign in to access PG listings and accommodation details.' : '');
 
   const validate = () => {
     const errors = {};
@@ -33,7 +35,7 @@ export function LoginPage() {
   };
 
   const redirectAfterLogin = (user) => {
-    const target = getDashboardRouteByRole(user);
+    const target = getPostAuthRedirectPath(user, location.state?.from);
     navigate(target, { replace: true });
   };
 
@@ -141,7 +143,7 @@ export function LoginPage() {
 
       <p className="auth-footer-text">
         Don&apos;t have an account?{' '}
-        <Link to="/register" className="text-link">
+        <Link to="/register" state={location.state} className="text-link">
           Create account
         </Link>
       </p>

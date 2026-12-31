@@ -1,38 +1,52 @@
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useWishlist } from '../context/WishlistContext';
+import { NotificationBell } from '../components/NotificationBell';
+import {
+  BuildingIcon,
+  CalendarIcon,
+  CloseIcon,
+  CompareIcon,
+  HeartIcon,
+  HomeIcon,
+  MenuIcon,
+  PlusIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  UserIcon,
+} from '../components/Icons';
 import '../modules/auth/auth.css';
 
 const NAV_BY_ROLE = {
   tenant: [
-    { label: 'Overview', to: '/tenant/dashboard' },
-    { label: 'Search PGs', to: '/search' },
-    { label: 'Compare PGs', to: '/compare' },
-    { label: 'My Profile', to: '/tenant/profile' },
-    { label: 'My Bookings', to: '/tenant/dashboard', disabled: true },
-    { label: 'Scheduled Visits', to: '/tenant/dashboard', disabled: true },
-    { label: 'Wishlist', to: '/tenant/dashboard', disabled: true },
-    { label: 'Complaints', to: '/tenant/dashboard', disabled: true },
+    { label: 'Overview', to: '/tenant/dashboard', icon: HomeIcon },
+    { label: 'Search PGs', to: '/search', icon: SearchIcon },
+    { label: 'Wishlist', to: '/wishlist', icon: HeartIcon, showWishlistCount: true },
+    { label: 'My Bookings', to: '/my-bookings', icon: CalendarIcon },
+    { label: 'Compare PGs', to: '/compare', icon: CompareIcon },
+    { label: 'My Profile', to: '/tenant/profile', icon: UserIcon },
   ],
   owner: [
-    { label: 'Overview', to: '/owner/dashboard' },
-    { label: 'My Accommodations', to: '/owner/properties' },
-    { label: 'Add Accommodation', to: '/owner/properties/new' },
-    { label: 'Owner Profile', to: '/owner/profile' },
-    { label: 'Booking Requests', to: '/owner/dashboard', disabled: true },
+    { label: 'Overview', to: '/owner/dashboard', icon: HomeIcon },
+    { label: 'My Accommodations', to: '/owner/properties', icon: BuildingIcon },
+    { label: 'Add Accommodation', to: '/owner/properties/new', icon: PlusIcon },
+    { label: 'Booking Requests', to: '/owner/bookings', icon: CalendarIcon },
+    { label: 'Owner Profile', to: '/owner/profile', icon: UserIcon },
   ],
   admin: [
-    { label: 'Overview', to: '/admin/dashboard' },
-    { label: 'Owner Applications', to: '/admin/owner-applications' },
-    { label: 'Property Verification', to: '/admin/dashboard', disabled: true },
-    { label: 'Bookings', to: '/admin/dashboard', disabled: true },
-    { label: 'Complaints', to: '/admin/dashboard', disabled: true },
+    { label: 'Overview', to: '/admin/dashboard', icon: HomeIcon },
+    { label: 'Owner Applications', to: '/admin/owner-applications', icon: ShieldCheckIcon },
+    { label: 'Property Verification', to: '/admin/dashboard', icon: BuildingIcon, disabled: true },
   ],
 };
 
 export function DashboardLayout({ title, subtitle, children }) {
   const { user, logout } = useAuth();
+  const { wishlistCount } = useWishlist();
   const navigate = useNavigate();
   const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const navItems = NAV_BY_ROLE[user?.role] || [];
   const isAdmin = user?.role === 'admin';
@@ -51,20 +65,44 @@ export function DashboardLayout({ title, subtitle, children }) {
 
   return (
     <div className="dashboard-shell">
-      <aside className={`dashboard-sidebar ${isAdmin ? 'dashboard-sidebar--admin' : ''}`}>
+      {sidebarOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`dashboard-sidebar dashboard-sidebar--light ${
+          sidebarOpen ? 'dashboard-sidebar--open' : ''
+        }`}
+      >
         <div className="sidebar-header">
           <Link
             to="/"
-            className={`brand-wordmark ${isAdmin ? 'brand-wordmark--light' : ''}`}
+            className="brand-wordmark"
+            onClick={() => setSidebarOpen(false)}
           >
             <span className="brand-dot" />
             PG Finder
           </Link>
-          <span className="role-pill">{user?.role?.toUpperCase()}</span>
+          <div className="sidebar-header-right">
+            <span className="role-pill">{user?.role?.toUpperCase()}</span>
+            <button
+              type="button"
+              className="icon-btn sidebar-close-btn"
+              aria-label="Close sidebar"
+              onClick={() => setSidebarOpen(false)}
+            >
+              <CloseIcon size={18} />
+            </button>
+          </div>
         </div>
 
         <nav className="sidebar-nav" aria-label="Dashboard navigation">
           {navItems.map((item) => {
+            const IconComponent = item.icon;
             const isActive =
               !item.disabled &&
               (location.pathname === item.to ||
@@ -80,11 +118,21 @@ export function DashboardLayout({ title, subtitle, children }) {
                   item.disabled ? 'sidebar-link--upcoming' : ''
                 }`}
                 onClick={(e) => {
-                  if (item.disabled) e.preventDefault();
+                  if (item.disabled) {
+                    e.preventDefault();
+                    return;
+                  }
+                  setSidebarOpen(false);
                 }}
                 title={item.disabled ? 'Upcoming module' : item.label}
               >
-                <span>{item.label}</span>
+                <span className="sidebar-link-inner">
+                  {IconComponent && <IconComponent size={16} />}
+                  <span>{item.label}</span>
+                </span>
+                {item.showWishlistCount && wishlistCount > 0 && (
+                  <span className="sidebar-badge">{wishlistCount}</span>
+                )}
                 {item.disabled && <small>Soon</small>}
               </Link>
             );
@@ -92,20 +140,31 @@ export function DashboardLayout({ title, subtitle, children }) {
         </nav>
 
         <div className="sidebar-footer">
-          <Link to="/" className="sidebar-home-link">
-            ← Back to Home
+          <Link to="/" className="sidebar-home-link" onClick={() => setSidebarOpen(false)}>
+            ← Back to Marketplace
           </Link>
         </div>
       </aside>
 
       <div className="dashboard-main">
         <header className="dashboard-topbar">
-          <div>
-            <h1>{title}</h1>
-            {subtitle && <p className="topbar-subtitle">{subtitle}</p>}
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="icon-btn mobile-sidebar-trigger"
+              aria-label="Open navigation menu"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <MenuIcon size={20} />
+            </button>
+            <div>
+              <h1>{title}</h1>
+              {subtitle && <p className="topbar-subtitle">{subtitle}</p>}
+            </div>
           </div>
 
           <div className="topbar-user">
+            <NotificationBell />
             <div className="avatar-circle avatar-circle--sm">
               {avatarUrl ? <img src={avatarUrl} alt={user?.name} /> : <span>{initials}</span>}
             </div>
